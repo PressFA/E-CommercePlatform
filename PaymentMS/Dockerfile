@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=github_token \
 COPY src /app/src/
 RUN --mount=type=secret,id=github_token \
     GITHUB_TOKEN=$(cat /run/secrets/github_token) \
-    gradle build --no-daemon -x test
+    gradle bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 COPY --from=build /app/build/libs/*.jar /app/payment.jar

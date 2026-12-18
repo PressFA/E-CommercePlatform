@@ -1,0 +1,167 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master, dev ]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy commit
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            **/build.gradle*
+            **/gradle/wrapper/gradle-wrapper.properties
+      - name: Test and Build core module
+        working-directory: ./core
+        run: |
+          chmod +x mvnw
+          ./mvnw clean install -B
+      - name: Test and build EmailNotificationMS
+        working-directory: ./EmailNotificationMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+      - name: Test and build OrderMS
+        working-directory: ./OrderMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+      - name: Test and build PaymentMS
+        working-directory: ./PaymentMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+      - name: Test and build ProductMS
+        working-directory: ./ProductMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+      - name: Test and build ShoppingCartMS
+        working-directory: ./ShoppingCartMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+      - name: Test and build UserMS
+        working-directory: ./UserMS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x gradlew
+          ./gradlew build
+  deploy:
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    steps:
+      - name: Copy commit
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          server-id: github
+          server-username: GITHUB_ACTOR
+          server-password: GITHUB_TOKEN
+      - name: Deploy core module to GitHub Packages
+        working-directory: ./core
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x mvnw
+          ./mvnw clean deploy -B
+      # Включаем BuildKit (нужен для --mount=type=secret в твоих Dockerfile)
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+      # Авторизуемся в GitHub Container Registry
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Собираем и пушим 6 микросервисов
+      - name: Build and push EmailNotificationMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./EmailNotificationMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/email-ms:${{ github.sha }}
+            ghcr.io/pressfa/email-ms:latest
+      - name: Build and push OrderMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./OrderMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/order-ms:${{ github.sha }}
+            ghcr.io/pressfa/order-ms:latest
+      - name: Build and push PaymentMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./PaymentMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/payment-ms:${{ github.sha }}
+            ghcr.io/pressfa/payment-ms:latest
+      - name: Build and push ProductMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ProductMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/product-ms:${{ github.sha }}
+            ghcr.io/pressfa/product-ms:latest
+      - name: Build and push ShoppingCartMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ShoppingCartMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/cart-ms:${{ github.sha }}
+            ghcr.io/pressfa/cart-ms:latest
+      - name: Build and push UserMS
+        uses: docker/build-push-action@v6
+        with:
+          context: ./UserMS
+          push: true
+          secrets: |
+            "github_token=${{ secrets.GITHUB_TOKEN }}"
+          tags: |
+            ghcr.io/pressfa/user-ms:${{ github.sha }}
+            ghcr.io/pressfa/user-ms:latest
