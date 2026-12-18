@@ -28,12 +28,12 @@
         <repository>
             <id>github</id>
             <name>GitHub pressfa Apache Maven Packages</name>
-            <url>https://maven.pkg.github.com/pressfa/e-commerceplatformlibrary</url>
+            <url>https://maven.pkg.github.com/pressfa/e-commerceplatform</url>
         </repository>
         <snapshotRepository>
             <id>github</id>
             <name>GitHub pressfa Apache Maven Packages</name>
-            <url>https://maven.pkg.github.com/pressfa/e-commerceplatformlibrary</url>
+            <url>https://maven.pkg.github.com/pressfa/e-commerceplatform</url>
         </snapshotRepository>
     </distributionManagement>
 

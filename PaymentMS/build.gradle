@@ -15,14 +15,15 @@ java {
 }
 
 repositories {
+    mavenLocal()
+    mavenCentral()
     maven {
-        url = uri("https://maven.pkg.github.com/pressfa/e-commerceplatformlibrary")
+        url = uri("https://maven.pkg.github.com/pressfa/e-commerceplatform")
         credentials {
             username = "PressFA"
             password = System.getenv("GITHUB_TOKEN") ?: project.findProperty("githubToken")
         }
     }
-    mavenCentral()
 }
 
 dependencies {
