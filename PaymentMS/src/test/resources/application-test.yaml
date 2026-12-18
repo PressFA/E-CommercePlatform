@@ -3,3 +3,6 @@ spring:
     import:
       - classpath:db-test.yaml
       - classpath:kafka-topics-test.yaml
+
+stripe:
+  api-key: stripe-api-key-for-it-test
