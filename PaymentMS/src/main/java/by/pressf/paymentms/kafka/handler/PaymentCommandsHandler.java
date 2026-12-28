@@ -6,8 +6,8 @@ import by.pressf.core.dto.orchestration.events.payment.PaymentChargedEvent;
 import by.pressf.core.dto.orchestration.events.payment.PaymentRefundedEvent;
 import by.pressf.paymentms.dto.CreateOrderPaymentRequest;
 import by.pressf.paymentms.dto.RefundPaymentRequest;
-import by.pressf.paymentms.kafka.publisher.KafkaEventPublisher;
 import by.pressf.paymentms.service.IdempotencyService;
+import by.pressf.paymentms.service.OutboxService;
 import by.pressf.paymentms.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,17 +15,18 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class PaymentCommandsHandler {
     private final PaymentService paymentService;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
 
-    @Transactional("transactionManager")
-    public void handleChargePaymentCommand(ChargePaymentCommand command, String messageId) {
+    public void handleChargePaymentCommand(ChargePaymentCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         CreateOrderPaymentRequest request = new CreateOrderPaymentRequest(
@@ -45,13 +46,10 @@ public class PaymentCommandsHandler {
                 command.amount()
         );
 
-        kafkaEventPublisher.sendMessagePaymentChargedEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.savePaymentChargedEvent(command.orderId(), event);
     }
 
-    @Transactional("transactionManager")
-    public void handleRefundPaymentCommand(RefundPaymentCommand command, String messageId) {
+    public void handleRefundPaymentCommand(RefundPaymentCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         RefundPaymentRequest refundPaymentRequest = new RefundPaymentRequest(messageId, command.orderId());
@@ -61,8 +59,6 @@ public class PaymentCommandsHandler {
 
         PaymentRefundedEvent event = new PaymentRefundedEvent(command.orderId(), command.username());
 
-        kafkaEventPublisher.sendMessagePaymentRefundedEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.savePaymentRefundedEvent(command.orderId(), event);
     }
 }

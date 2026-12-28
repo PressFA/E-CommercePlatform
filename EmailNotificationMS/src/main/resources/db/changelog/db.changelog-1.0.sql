@@ -2,9 +2,7 @@
 
 --changeset pressf:1
 CREATE TABLE processed_messages (
-    id BIGINT GENERATED ALWAYS AS IDENTITY,
-    message_id VARCHAR(40) NOT NULL,
+    message_id UUID,
 
-    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (id),
-    CONSTRAINT UQ_ProcessedMessages_message_id UNIQUE (message_id)
+    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (message_id)
 );

@@ -9,26 +9,27 @@ import by.pressf.core.dto.orchestration.events.payment.PaymentRefundFailedEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservationCancelFailedEvent;
 import by.pressf.core.dto.orchestration.events.user.UserBalanceDebitCancelFailedEvent;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
-import by.pressf.orderms.saga.publisher.KafkaCommandPublisher;
 import by.pressf.orderms.service.IdempotencyService;
 import by.pressf.orderms.service.OrderHistoryService;
+import by.pressf.orderms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class CriticalAuditSagaHandler {
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
     private final OrderHistoryService orderHistoryService;
-    private final KafkaCommandPublisher kafkaCommandPublisher;
 
-    @Transactional("transactionManager")
-    public void handleOrderRejectionFailedEvent(OrderRejectionFailedEvent event, String messageId) {
+    public void handleOrderRejectionFailedEvent(OrderRejectionFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         log.error("An error occurred while compensating for a transaction in the OrderMS for an order with the ID {}",
@@ -45,13 +46,10 @@ public class CriticalAuditSagaHandler {
                 bodyStr1 + bodyStr2
         );
 
-        kafkaCommandPublisher.sendSendEmailOrderCommand(event.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveSendEmailOrderCommand(event.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleProductReservationCancelFailedEvent(ProductReservationCancelFailedEvent event, String messageId) {
+    public void handleProductReservationCancelFailedEvent(ProductReservationCancelFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         log.error("An error occurred while compensating for a transaction in the ProductMS for an order with the ID {}",
@@ -61,13 +59,10 @@ public class CriticalAuditSagaHandler {
                 "ProductMS(Warning!!!): an error occurred while compensating for a transaction; for more information, see the logs.");
 
         RejectOrderCommand command = new RejectOrderCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendRejectOrderCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRejectOrderCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handlePaymentRefundFailedEvent(PaymentRefundFailedEvent event, String messageId) {
+    public void handlePaymentRefundFailedEvent(PaymentRefundFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         log.error("An error occurred while compensating for a transaction in the PaymentMS for an order with the ID {}",
@@ -77,13 +72,10 @@ public class CriticalAuditSagaHandler {
                 "PaymentMS(Warning!!!): an error occurred while compensating for a transaction; for more information, see the logs.");
 
         CancelProductReservationCommand command = new CancelProductReservationCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendCancelProductReservationCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveCancelProductReservationCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceDebitCancelFailedEvent(UserBalanceDebitCancelFailedEvent event, String messageId) {
+    public void handleUserBalanceDebitCancelFailedEvent(UserBalanceDebitCancelFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         log.error("An error occurred while compensating for a transaction in the UserMS for an order with the ID {}",
@@ -93,8 +85,6 @@ public class CriticalAuditSagaHandler {
                 "UserMS(Warning!!!): an error occurred while compensating for a transaction; for more information, see the logs.");
 
         RefundPaymentCommand command = new RefundPaymentCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendRefundPaymentCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRefundPaymentCommand(command.orderId(), command);
     }
 }

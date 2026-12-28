@@ -27,7 +27,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,13 +43,13 @@ public class PaymentCommandsListenerUnitTests {
                                                      String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleChargeCommand")
@@ -58,12 +57,12 @@ public class PaymentCommandsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleChargeCommand")
@@ -71,7 +70,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                       String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Stripe error", 400)).when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -81,7 +80,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -94,7 +93,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                             String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Stripe error", 500)).when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -104,7 +103,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -117,7 +116,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                          String messageId) {
         // Arrange
         doThrow(mock(PaymentNotFoundByOrderIdException.class)).when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -127,7 +126,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentNotFoundByOrderIdException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -140,7 +139,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                              String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -150,7 +149,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleChargePaymentCommand(any(ChargePaymentCommand.class), anyString());
+                .handleChargePaymentCommand(any(ChargePaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -161,7 +160,7 @@ public class PaymentCommandsListenerUnitTests {
     private static Stream<Arguments> handleChargeCommand() {
         return Stream.of(
                 Arguments.of(new ChargePaymentCommand(UUID.randomUUID(), UUID.randomUUID(),
-                        "testUser", BigDecimal.TEN), "msg-charge-123")
+                        "testUser", BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 
@@ -170,13 +169,13 @@ public class PaymentCommandsListenerUnitTests {
                                                      String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleRefundCommand")
@@ -184,13 +183,13 @@ public class PaymentCommandsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleRefundCommand")
@@ -198,7 +197,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                       String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Stripe error", 400)).when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -208,7 +207,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -221,7 +220,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                             String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Stripe error", 500)).when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -231,7 +230,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -244,7 +243,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                          String messageId) {
         // Arrange
         doThrow(mock(PaymentNotFoundByOrderIdException.class)).when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -254,7 +253,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(PaymentNotFoundByOrderIdException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -267,7 +266,7 @@ public class PaymentCommandsListenerUnitTests {
                                                                              String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -277,7 +276,7 @@ public class PaymentCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), anyString());
+                .handleRefundPaymentCommand(any(RefundPaymentCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -288,7 +287,7 @@ public class PaymentCommandsListenerUnitTests {
     private static Stream<Arguments> handleRefundCommand() {
         return Stream.of(
                 Arguments.of(new RefundPaymentCommand(UUID.randomUUID(), "testUser"),
-                        "msg-refund-123")
+                        UUID.randomUUID().toString())
         );
     }
 }

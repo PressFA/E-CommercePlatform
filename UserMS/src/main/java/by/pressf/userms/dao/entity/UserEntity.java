@@ -1,20 +1,19 @@
 package by.pressf.userms.dao.entity;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
-@Data @Builder
+@Builder
+@Setter @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity @Table(name = "users")
 public class UserEntity {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
     @Column(unique = true, nullable = false, length = 24)
     private String username;

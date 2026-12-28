@@ -9,26 +9,27 @@ import by.pressf.core.dto.orchestration.events.payment.PaymentRefundedEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservationCanceledEvent;
 import by.pressf.core.dto.orchestration.events.user.UserBalanceDebitCanceledEvent;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
-import by.pressf.orderms.saga.publisher.KafkaCommandPublisher;
 import by.pressf.orderms.service.IdempotencyService;
 import by.pressf.orderms.service.OrderHistoryService;
+import by.pressf.orderms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class RollbackSagaHandler {
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
     private final OrderHistoryService orderHistoryService;
-    private final KafkaCommandPublisher kafkaCommandPublisher;
 
-    @Transactional("transactionManager")
-    public void handleOrderRejectedEvent(OrderRejectedEvent event, String messageId) {
+    public void handleOrderRejectedEvent(OrderRejectedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -41,50 +42,39 @@ public class RollbackSagaHandler {
                 "Couldn't place an order!",
                 bodyStr1 + bodyStr2
         );
-        kafkaCommandPublisher.sendSendEmailOrderCommand(event.orderId().toString(), command);
+        outboxService.saveSendEmailOrderCommand(event.orderId(), command);
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
                 "OrderSaga: saga has completed its work");
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
     }
 
-    @Transactional("transactionManager")
-    public void handleProductReservationCanceledEvent(ProductReservationCanceledEvent event, String messageId) {
+    public void handleProductReservationCanceledEvent(ProductReservationCanceledEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
                 "ProductMS: reservation has been successfully lifted from the product");
 
         RejectOrderCommand command = new RejectOrderCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendRejectOrderCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRejectOrderCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handlePaymentRefundedEvent(PaymentRefundedEvent event, String messageId) {
+    public void handlePaymentRefundedEvent(PaymentRefundedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
                 "PaymentMS: money has been successfully refunded from the payment");
 
         CancelProductReservationCommand command = new CancelProductReservationCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendCancelProductReservationCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveCancelProductReservationCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceDebitCanceledEvent(UserBalanceDebitCanceledEvent event, String messageId) {
+    public void handleUserBalanceDebitCanceledEvent(UserBalanceDebitCanceledEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
                 "UserMS: the money was successfully refunded to the user");
 
         RefundPaymentCommand command = new RefundPaymentCommand(event.orderId(), event.username());
-        kafkaCommandPublisher.sendRefundPaymentCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRefundPaymentCommand(command.orderId(), command);
     }
 }

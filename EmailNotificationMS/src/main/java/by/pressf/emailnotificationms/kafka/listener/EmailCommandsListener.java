@@ -18,6 +18,8 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -29,16 +31,14 @@ public class EmailCommandsListener {
     @KafkaHandler
     @Transactional
     public void handleCommand(@Payload SendEmailOrderCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The SendEmailOrderCommand command from the email-notification-commands topic has been received");
 
-            idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
+            idempotencyService.idempotenceCheck(UUID.fromString(messageId), command.getClass().getSimpleName());
 
             emailService.sendEmail(command.email(), command.subject(), command.body());
             log.info("The email was successfully delivered to the post office {}", command.email());
-
-            idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (MailSendException e) {

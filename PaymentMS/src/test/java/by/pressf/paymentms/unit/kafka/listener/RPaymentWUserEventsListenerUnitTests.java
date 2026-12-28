@@ -24,7 +24,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,13 +39,13 @@ public class RPaymentWUserEventsListenerUnitTests {
                                         String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("eventProvider")
@@ -54,13 +53,13 @@ public class RPaymentWUserEventsListenerUnitTests {
                                                    String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("eventProvider")
@@ -68,7 +67,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Retryable error", 400)).when(handler)
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         when(env.getRequiredProperty("r-user-w-payment.topic.name")).thenReturn(TOPIC_NAME);
 
@@ -77,7 +76,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(TOPIC_NAME, exception.getTopicName());
@@ -90,7 +89,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                                                                       String messageId) {
         // Arrange
         doThrow(new PaymentFailedException("Fatal error", 500)).when(handler)
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         when(env.getRequiredProperty("r-user-w-payment.topic.name")).thenReturn(TOPIC_NAME);
 
@@ -99,7 +98,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         assertInstanceOf(PaymentFailedException.class, exception.getCause());
         assertEquals(TOPIC_NAME, exception.getTopicName());
@@ -112,7 +111,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         when(env.getRequiredProperty("r-user-w-payment.topic.name")).thenReturn(TOPIC_NAME);
 
@@ -121,7 +120,7 @@ public class RPaymentWUserEventsListenerUnitTests {
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), anyString());
+                .handleUserBalanceCreditedEvent(any(UserBalanceCreditedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(TOPIC_NAME, exception.getTopicName());
@@ -132,7 +131,7 @@ public class RPaymentWUserEventsListenerUnitTests {
     private static Stream<Arguments> eventProvider() {
         return Stream.of(
                 Arguments.of(new UserBalanceCreditedEvent(UUID.randomUUID(), "test@user.com",
-                        BigDecimal.TEN), "msg-123")
+                        BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 }

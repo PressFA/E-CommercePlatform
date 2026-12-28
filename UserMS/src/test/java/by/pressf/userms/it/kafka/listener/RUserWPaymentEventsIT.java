@@ -7,33 +7,29 @@ import by.pressf.userms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.kafka.test.utils.KafkaTestUtils;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.*;
 
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class RUserWPaymentEventsIT extends BaseIT {
-    @BeforeAll
-    static void init() { spyConsumer = createSpyConsumer(List.of("r-email-w-user-events", "user-ms-dlt")); }
-
     @BeforeEach
     void setUp() {
-        spyConsumer.poll(Duration.ofMillis(100));
+        reset(userRepository);
+        kafkaCollector.clear();
+        eventRepository.deleteAll();
         userRepository.deleteAll();
     }
 
-    @AfterAll
-    static void destruct() { spyConsumer.close(); }
-
-    @Test @Order(1)
-    void should_AdjustBalanceAndPublishEmailEvent_When_CreditFailedEventIsValid() {
+    @Test
+    void should_CancelTopUpAndPublishEmailEvent_When_CreditFailedEventIsValid() {
         // Arrange
         UserEntity user = userRepository.save(UserEntity.builder()
                 .username("test@mail.com")
@@ -42,107 +38,197 @@ public class RUserWPaymentEventsIT extends BaseIT {
                 .balance(new BigDecimal("110.00"))
                 .build());
 
-        String topic = env.getRequiredProperty("r-email-w-user.topic.name");
-
+        UUID messageId = UUID.randomUUID();
         UserBalanceCreditFailedEvent event = new UserBalanceCreditFailedEvent(
                 user.getId(),
                 user.getUsername(),
-                BigDecimal.TEN
+                new BigDecimal("10.00")
         );
 
         // Act
         sendMessage(env.getRequiredProperty("r-user-w-payment.topic.name"), event.userId().toString(),
-                event, UUID.randomUUID().toString());
+                event, messageId);
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, topic, Duration.ofSeconds(5));
+        String emailTopic = env.getRequiredProperty("r-email-w-user.topic.name");
+        String dltTopic = env.getRequiredProperty("user.dlt.name");
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(emailTopic, event.userId().toString()),
+                        Objects::nonNull
+                );
 
         // Assert
         assertThat(record.key()).isEqualTo(event.userId().toString());
         assertThat(record.value()).isNotNull();
-        assertThat(record.headers().lastHeader("messageId")).isNotNull();
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(record.headers().lastHeader("__TypeId__")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(BalanceTopUpFailedEvent.class.getName());
 
-        BalanceTopUpFailedEvent failedEvent = mapper.readValue(record.value(), BalanceTopUpFailedEvent.class);
-        assertThat(failedEvent.email()).isEqualTo(event.email());
-        assertThat(failedEvent.subject().length()).isEqualTo(21);
-        assertThat(failedEvent.body().length()).isGreaterThan(123);
+        BalanceTopUpFailedEvent emailEvent = mapper.readValue(record.value(), BalanceTopUpFailedEvent.class);
+        assertThat(emailEvent.email()).isEqualTo(event.email());
+        assertThat(emailEvent.subject()).isEqualTo("Balance Top-Up Failed");
+        assertThat(emailEvent.body()).contains(event.amount().toString());
 
-        user = userRepository.findById(user.getId())
+        UserEntity updatedUser = userRepository.findById(user.getId())
                 .orElseThrow(() -> new AssertionError("Пользователь не найден в БД"));
-        assertThat(user.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(updatedUser.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, event.userId().toString())).isNull();
     }
 
-    @Test @Order(2)
-    void should_PublishToDltAfterRetries_When_OptimisticLockingFailureOccurs() {
+    @Test
+    void should_IgnoreDuplicateMessage_When_SameCreditFailedEventSentTwice() {
         // Arrange
         UserEntity user = userRepository.save(UserEntity.builder()
                 .username("test@mail.com")
                 .password("12345")
                 .name("Danny")
-                .balance(BigDecimal.TEN)
+                .balance(new BigDecimal("110.00"))
                 .build());
+
+        UUID messageId = UUID.randomUUID();
+        UserBalanceCreditFailedEvent event = new UserBalanceCreditFailedEvent(
+                user.getId(),
+                user.getUsername(),
+                new BigDecimal("10.00")
+        );
+
+        String inputTopic = env.getRequiredProperty("r-user-w-payment.topic.name");
+        String emailTopic = env.getRequiredProperty("r-email-w-user.topic.name");
+        String dltTopic = env.getRequiredProperty("user.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, event.userId().toString(), event, messageId);
+        await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(emailTopic, event.userId().toString()),
+                        Objects::nonNull
+                );
+
+        sendMessage(inputTopic, event.userId().toString(), event, messageId);
+
+        // Assert
+        await()
+                .during(Duration.ofSeconds(3))
+                .atMost(Duration.ofSeconds(4))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> {
+                    assertThat(kafkaCollector.findAll(emailTopic, event.userId().toString())).hasSize(1);
+                    assertThat(kafkaCollector.find(dltTopic, event.userId().toString())).isNull();
+                });
+
+        UserEntity updatedUser = userRepository.findById(user.getId())
+                .orElseThrow(() -> new AssertionError("Пользователь не найден в БД"));
+        assertThat(updatedUser.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_UserNotFoundDuringCancelTopUp() {
+        // Arrange
+        clearInvocations(userRepository);
+        UUID messageId = UUID.randomUUID();
+        UserBalanceCreditFailedEvent event = new UserBalanceCreditFailedEvent(
+                UUID.randomUUID(),
+                "test@mail.com",
+                new BigDecimal("10.00")
+        );
+
+        String emailTopic = env.getRequiredProperty("r-email-w-user.topic.name");
+        String dltTopic = env.getRequiredProperty("user.dlt.name");
+
+        // Act
+        sendMessage(env.getRequiredProperty("r-user-w-payment.topic.name"), event.userId().toString(),
+                event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, event.userId().toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(userRepository, times(1)).findById(event.userId());
+        verify(userRepository, never()).save(any());
+
+        assertThat(dltRecord.key()).isEqualTo(event.userId().toString());
+        assertThat(dltRecord.value()).isNotNull();
+        assertThat(dltRecord.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        UserBalanceCreditFailedEvent failedEvent =
+                mapper.readValue(dltRecord.value(), UserBalanceCreditFailedEvent.class);
+        assertThat(failedEvent.userId()).isEqualTo(event.userId());
+        assertThat(failedEvent.email()).isEqualTo(event.email());
+        assertThat(failedEvent.amount()).isEqualByComparingTo(event.amount());
+
+        assertThat(kafkaCollector.find(emailTopic, event.userId().toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
+    }
+
+    @Test
+    void should_PublishToDltAfterRetries_When_OptimisticLockingFailureOccursDuringCancelTopUp() {
+        // Arrange
+        UserEntity user = userRepository.save(UserEntity.builder()
+                .username("test@mail.com")
+                .password("12345")
+                .name("Danny")
+                .balance(new BigDecimal("100.00"))
+                .build());
+        clearInvocations(userRepository);
 
         doThrow(new OptimisticLockingFailureException("!!!errors!!!")).when(userRepository)
                 .save(argThat(u -> "test@mail.com".equals(u.getUsername())));
 
-        String topic = env.getRequiredProperty("user.dlt.name");
-
+        UUID messageId = UUID.randomUUID();
         UserBalanceCreditFailedEvent event = new UserBalanceCreditFailedEvent(
                 user.getId(),
                 user.getUsername(),
-                BigDecimal.TEN
+                new BigDecimal("10.00")
         );
+
+        String emailTopic = env.getRequiredProperty("r-email-w-user.topic.name");
+        String dltTopic = env.getRequiredProperty("user.dlt.name");
 
         // Act
         sendMessage(env.getRequiredProperty("r-user-w-payment.topic.name"), event.userId().toString(),
-                event, UUID.randomUUID().toString());
+                event, messageId);
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, topic, Duration.ofSeconds(12));
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(15))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, event.userId().toString()),
+                        Objects::nonNull
+                );
 
         // Assert
-        assertThat(record.key()).isEqualTo(event.userId().toString());
-        assertThat(record.value()).isNotNull();
-        assertThat(record.headers().lastHeader("messageId")).isNotNull();
+        verify(userRepository, times(3))
+                .save(argThat(u -> "test@mail.com".equals(u.getUsername())));
 
-        UserBalanceCreditFailedEvent failedEvent
-                = mapper.readValue(record.value(), UserBalanceCreditFailedEvent.class);
+        assertThat(dltRecord.key()).isEqualTo(event.userId().toString());
+        assertThat(dltRecord.value()).isNotNull();
+        assertThat(dltRecord.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        UserBalanceCreditFailedEvent failedEvent =
+                mapper.readValue(dltRecord.value(), UserBalanceCreditFailedEvent.class);
         assertThat(failedEvent.userId()).isEqualTo(event.userId());
         assertThat(failedEvent.email()).isEqualTo(event.email());
-        assertThat(failedEvent.amount()).isEqualTo(event.amount());
+        assertThat(failedEvent.amount()).isEqualByComparingTo(event.amount());
 
-        UserEntity user2 = userRepository.findById(user.getId())
+        UserEntity unchangedUser = userRepository.findById(user.getId())
                 .orElseThrow(() -> new AssertionError("Пользователь не найден в БД"));
-        assertThat(user2).isEqualTo(user);
-    }
-
-    @Test @Order(1)
-    void should_PublishToDltImmediatelyWithoutRetries_When_UserNotFound() {
-        // Arrange
-        String topic = env.getRequiredProperty("user.dlt.name");
-
-        UserBalanceCreditFailedEvent event = new UserBalanceCreditFailedEvent(
-                UUID.randomUUID(),
-                "test@mail.com",
-                BigDecimal.TEN
-        );
-
-        // Act
-        sendMessage(env.getRequiredProperty("r-user-w-payment.topic.name"), event.userId().toString(),
-                event, UUID.randomUUID().toString());
-
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, topic, Duration.ofSeconds(5));
-
-        // Assert
-        assertThat(record.key()).isEqualTo(event.userId().toString());
-        assertThat(record.value()).isNotNull();
-        assertThat(record.headers().lastHeader("messageId")).isNotNull();
-
-        UserBalanceCreditFailedEvent failedEvent
-                = mapper.readValue(record.value(), UserBalanceCreditFailedEvent.class);
-        assertThat(failedEvent.userId()).isEqualTo(event.userId());
-        assertThat(failedEvent.email()).isEqualTo(event.email());
-        assertThat(failedEvent.amount()).isEqualTo(event.amount());
+        assertThat(unchangedUser.getBalance()).isEqualByComparingTo(new BigDecimal("100.00"));
+        assertThat(kafkaCollector.find(emailTopic, event.userId().toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 }

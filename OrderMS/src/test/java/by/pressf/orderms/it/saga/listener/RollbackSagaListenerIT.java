@@ -1,5 +1,9 @@
 package by.pressf.orderms.it.saga.listener;
 
+import by.pressf.core.dto.orchestration.commands.emailnotification.SendEmailOrderCommand;
+import by.pressf.core.dto.orchestration.commands.order.RejectOrderCommand;
+import by.pressf.core.dto.orchestration.commands.payment.RefundPaymentCommand;
+import by.pressf.core.dto.orchestration.commands.product.CancelProductReservationCommand;
 import by.pressf.core.dto.orchestration.events.order.OrderRejectedEvent;
 import by.pressf.core.dto.orchestration.events.payment.PaymentRefundedEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservationCanceledEvent;
@@ -8,79 +12,80 @@ import by.pressf.orderms.dao.entity.OrderEntity;
 import by.pressf.orderms.dao.entity.OrderHistoryEntity;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
 import by.pressf.orderms.dao.entity.status.OrderStatus;
-import by.pressf.orderms.dao.repository.OrderHistoryRepository;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.kafka.test.utils.KafkaTestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.*;
 
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class RollbackSagaListenerIT extends BaseIT {
-    @Autowired
-    private OrderHistoryRepository orderHistoryRepository;
-
-    @BeforeAll
-    static void init() {
-        spyConsumer = createSpyConsumer(List.of("email-notification-commands", "order-commands", "product-commands",
-                "payment-commands", "order-ms-dlt"));
-    }
-
     @BeforeEach
     void setUp() {
-        spyConsumer.poll(Duration.ofMillis(100));
+        reset(orderRepository, orderHistoryRepository);
+        kafkaCollector.clear();
+        eventRepository.deleteAll();
         orderHistoryRepository.deleteAll();
         orderRepository.deleteAll();
     }
 
-    @AfterAll
-    static void destruct() { spyConsumer.close(); }
+    @Test
+    void should_PublishSendEmailCommandAndSaveHistory_When_OrderRejectedEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        OrderRejectedEvent event = new OrderRejectedEvent(orderId, "user@test.com");
 
-    @Test @Order(1)
-    void should_HandleOrderRejectedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
-        OrderRejectedEvent event = new OrderRejectedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "email-notification-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(SendEmailOrderCommand.class.getName());
+        assertThat(mapper.readValue(record.value(), SendEmailOrderCommand.class)).isNotNull();
+        assertThat(record.value()).contains("user@test.com", "Couldn't place an order!", orderId.toString());
 
         List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
+                .filter(h -> orderId.equals(h.getOrderId()))
                 .toList();
+        assertThat(history).hasSize(2);
+        assertThat(history).allSatisfy(h -> assertThat(h.getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS));
+        assertThat(history)
+                .extracting(OrderHistoryEntity::getReason)
+                .containsExactlyInAnyOrder(
+                        "OrderMS: the order status has been successfully changed to REJECTED",
+                        "OrderSaga: saga has completed its work"
+                );
 
-//        assertThat(history).hasSize(2);
-        assertThat(history.get(0).getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
-        assertThat(history.get(0).getReason())
-                .isEqualTo("OrderMS: the order status has been successfully changed to REJECTED");
-        assertThat(history.get(1).getReason()).isEqualTo("OrderSaga: saga has completed its work");
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(3)
-    void should_HandleProductReservationCanceledEvent_Successfully() {
+    @Test
+    void should_PublishRejectOrderCommandAndSaveHistory_When_ProductReservationCanceledEventIsValid() {
+        // Arrange
         OrderEntity order = orderRepository.save(OrderEntity.builder()
                 .userId(UUID.randomUUID())
                 .productId(UUID.randomUUID())
@@ -88,229 +93,339 @@ public class RollbackSagaListenerIT extends BaseIT {
                 .status(OrderStatus.CREATED)
                 .build());
 
-        ProductReservationCanceledEvent event = new ProductReservationCanceledEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        UUID orderId = order.getId();
+        UUID messageId = UUID.randomUUID();
+        ProductReservationCanceledEvent event = new ProductReservationCanceledEvent(orderId, "user@test.com");
 
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("order.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(RejectOrderCommand.class.getName());
+
+        RejectOrderCommand command = mapper.readValue(record.value(), RejectOrderCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.username()).isEqualTo("user@test.com");
 
         List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
+                .filter(h -> orderId.equals(h.getOrderId()))
                 .toList();
+        assertThat(history).anySatisfy(h -> {
+            assertThat(h.getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
+            assertThat(h.getReason())
+                    .isEqualTo("ProductMS: reservation has been successfully lifted from the product");
+        });
 
-//        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getReason())
-                .isEqualTo("ProductMS: reservation has been successfully lifted from the product");
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(5)
-    void should_HandlePaymentRefundedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
+    @Test
+    void should_PublishCancelProductReservationCommandAndSaveHistory_When_PaymentRefundedEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        PaymentRefundedEvent event = new PaymentRefundedEvent(orderId, "user@test.com");
 
-        PaymentRefundedEvent event = new PaymentRefundedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "product-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(CancelProductReservationCommand.class.getName());
+
+        CancelProductReservationCommand command =
+                mapper.readValue(record.value(), CancelProductReservationCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.username()).isEqualTo("user@test.com");
 
         List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
+                .filter(h -> orderId.equals(h.getOrderId()))
                 .toList();
-
-//        assertThat(history).hasSize(1);
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
         assertThat(history.getFirst().getReason())
                 .isEqualTo("PaymentMS: money has been successfully refunded from the payment");
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(7)
-    void should_HandleUserBalanceDebitCanceledEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
+    @Test
+    void should_IgnoreDuplicateMessage_When_SamePaymentRefundedEventSentTwice() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        PaymentRefundedEvent event = new PaymentRefundedEvent(orderId, "user@test.com");
 
-        UserBalanceDebitCanceledEvent event = new UserBalanceDebitCanceledEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+        await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "payment-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        // Assert
+        await()
+                .during(Duration.ofSeconds(3))
+                .atMost(Duration.ofSeconds(4))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> {
+                    assertThat(kafkaCollector.findAll(outputTopic, orderId.toString())).hasSize(1);
+                    assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
+                });
 
         List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
+                .filter(h -> orderId.equals(h.getOrderId()))
                 .toList();
+        assertThat(history).hasSize(1);
+    }
 
-//        assertThat(history).hasSize(1);
+    @Test
+    void should_PublishRefundPaymentCommandAndSaveHistory_When_UserBalanceDebitCanceledEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        UserBalanceDebitCanceledEvent event = new UserBalanceDebitCanceledEvent(orderId, "user@test.com");
+
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("payment.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(RefundPaymentCommand.class.getName());
+
+        RefundPaymentCommand command = mapper.readValue(record.value(), RefundPaymentCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.username()).isEqualTo("user@test.com");
+
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
         assertThat(history.getFirst().getReason())
                 .isEqualTo("UserMS: the money was successfully refunded to the user");
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(2)
-    void should_PublishToDltAndNotToEmailNotificationCommands_When_DataAccessExceptionOccursDuringOrderRejected() {
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringOrderRejected() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        OrderRejectedEvent event = new OrderRejectedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        OrderRejectedEvent event = new OrderRejectedEvent(orderId, "user@test.com");
 
         doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
         OrderRejectedEvent dltEvent = mapper.readValue(dltRecord.value(), OrderRejectedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "email-notification-commands", Duration.ofSeconds(1)));
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 
-    @Test @Order(4)
-    void should_PublishToDltAndNotToOrderCommands_When_DataAccessExceptionOccursDuringProductReservationCanceled() {
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringProductReservationCanceled() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        ProductReservationCanceledEvent event = new ProductReservationCanceledEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        ProductReservationCanceledEvent event = new ProductReservationCanceledEvent(orderId, "user@test.com");
 
         doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("order.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
         ProductReservationCanceledEvent dltEvent =
                 mapper.readValue(dltRecord.value(), ProductReservationCanceledEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "order-commands", Duration.ofSeconds(1)));
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 
-    @Test @Order(6)
-    void should_PublishToDltAndNotToProductCommands_When_DataAccessExceptionOccursDuringPaymentRefunded() {
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringPaymentRefunded() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        PaymentRefundedEvent event = new PaymentRefundedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        PaymentRefundedEvent event = new PaymentRefundedEvent(orderId, "user@test.com");
 
         doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
         PaymentRefundedEvent dltEvent = mapper.readValue(dltRecord.value(), PaymentRefundedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "product-commands", Duration.ofSeconds(1)));
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 
-    @Test @Order(8)
-    void should_PublishToDltAndNotToPaymentCommands_When_DataAccessExceptionOccursDuringUserBalanceDebitCanceled() {
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringUserBalanceDebitCanceled() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        UserBalanceDebitCanceledEvent event = new UserBalanceDebitCanceledEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("compensating-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        UserBalanceDebitCanceledEvent event = new UserBalanceDebitCanceledEvent(orderId, "user@test.com");
 
         doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("compensating-events.topic.name");
+        String outputTopic = env.getRequiredProperty("payment.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
         UserBalanceDebitCanceledEvent dltEvent =
                 mapper.readValue(dltRecord.value(), UserBalanceDebitCanceledEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "payment-commands", Duration.ofSeconds(1)));
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 }

@@ -5,8 +5,8 @@ import by.pressf.core.dto.orchestration.commands.product.ReserveProductCommand;
 import by.pressf.core.dto.orchestration.events.product.ProductReservationCanceledEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservedEvent;
 import by.pressf.productms.dto.internal.ProductReservationRequest;
-import by.pressf.productms.kafka.publisher.KafkaEventPublisher;
 import by.pressf.productms.service.IdempotencyService;
+import by.pressf.productms.service.OutboxService;
 import by.pressf.productms.service.ProductHistoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,18 +15,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class ProductCommandsHandler {
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
     private final ProductHistoryService productHistoryService;
 
-    @Transactional("transactionManager")
-    public void handleReserveProductCommand(ReserveProductCommand command, String messageId) {
+    public void handleReserveProductCommand(ReserveProductCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         ProductReservationRequest productReservation = new ProductReservationRequest(
@@ -45,13 +45,10 @@ public class ProductCommandsHandler {
                 totalCostProduct
         );
 
-        kafkaEventPublisher.sendProductReservedEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.saveProductReservedEvent(command.orderId(), event);
     }
 
-    @Transactional("transactionManager")
-    public void handleCancelProductReservationCommand(CancelProductReservationCommand command, String messageId) {
+    public void handleCancelProductReservationCommand(CancelProductReservationCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         productHistoryService.cancelProductReservation(command.orderId());
@@ -62,8 +59,6 @@ public class ProductCommandsHandler {
                 command.username()
         );
 
-        kafkaEventPublisher.sendProductReservationCanceledEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.saveProductReservationCanceledEvent(command.orderId(), event);
     }
 }

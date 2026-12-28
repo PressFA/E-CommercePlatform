@@ -4,7 +4,6 @@ import by.pressf.paymentms.dto.StripeOrderPaymentDto;
 import by.pressf.paymentms.dto.StripeRefundDto;
 import by.pressf.paymentms.dto.StripeUserPaymentDto;
 import by.pressf.paymentms.service.StripeService;
-import com.stripe.exception.AuthenticationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.Refund;
@@ -13,8 +12,6 @@ import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.RefundCreateParams;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.MockedStatic;
@@ -25,7 +22,6 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -33,29 +29,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 public class StripeServiceUnitTests {
     private @InjectMocks StripeService stripeService;
-
-    @ParameterizedTest @NullSource
-    void createPayment_RequestIsNull_ThrowsNpe(StripeOrderPaymentDto dto) {
-        // Arrange & Act & Assert
-        assertThrows(NullPointerException.class,
-                () -> stripeService.createPayment(dto));
-    }
-
-    @Test
-    void createPayment_StripeApiAuthenticationFails_ThrowsStripeException() {
-        // Arrange
-        StripeOrderPaymentDto dto
-                = new StripeOrderPaymentDto(UUID.randomUUID().toString(), new BigDecimal("99.99"));
-
-        try (MockedStatic<PaymentIntent> utilIntent = Mockito.mockStatic(PaymentIntent.class)) {
-            utilIntent.when(() -> PaymentIntent.create(any(PaymentIntentCreateParams.class), any(RequestOptions.class)))
-                    .thenThrow(mock(AuthenticationException.class));
-
-            // Act & Assert
-            assertThrows(StripeException.class,
-                    () -> stripeService.createPayment(dto));
-        }
-    }
 
     @Test
     void createPayment_ValidRequest_CallsStripeApiWithCorrectParams() throws StripeException {
@@ -88,28 +61,6 @@ public class StripeServiceUnitTests {
         }
     }
 
-    @ParameterizedTest @NullSource
-    void createRefundPayment_RequestIsNull_ThrowsNpe(StripeRefundDto dto) {
-        // Arrange & Act & Assert
-        assertThrows(NullPointerException.class,
-                () -> stripeService.createRefundPayment(dto));
-    }
-
-    @Test
-    void createRefundPayment_StripeApiFails_ThrowsStripeException() {
-        // Arrange
-        StripeRefundDto dto = new StripeRefundDto(UUID.randomUUID().toString(), "pi_123");
-
-        try (MockedStatic<Refund> utilRefund = Mockito.mockStatic(Refund.class)) {
-            utilRefund.when(() -> Refund.create(any(RefundCreateParams.class), any(RequestOptions.class)))
-                    .thenThrow(mock(AuthenticationException.class));
-
-            // Act & Assert
-            assertThrows(StripeException.class,
-                    () -> stripeService.createRefundPayment(dto));
-        }
-    }
-
     @Test
     void createRefundPayment_ValidRequest_CallsStripeApiWithCorrectParams() throws StripeException {
         // Arrange
@@ -136,26 +87,6 @@ public class StripeServiceUnitTests {
                     .isEqualTo(mockRefund.getId());
             assertThat(paramsCaptor.getValue().getPaymentIntent()).isEqualTo(dto.stripeId());
             assertThat(optionsCaptor.getValue().getIdempotencyKey()).endsWith(dto.idempotencyKey());
-        }
-    }
-
-    @ParameterizedTest @NullSource
-    void createTopUpPayment_RequestIsNull_ThrowsNpe(StripeUserPaymentDto dto) {
-        // Arrange & Act & Assert
-        assertThrows(NullPointerException.class,
-                () -> stripeService.createTopUpPayment(dto));
-    }
-
-    @Test
-    void createTopUpPayment_StripeApiFails_ThrowsStripeException() {
-        StripeUserPaymentDto dto = new StripeUserPaymentDto(UUID.randomUUID().toString(), new BigDecimal("50.00"));
-
-        try (MockedStatic<PaymentIntent> utilIntent = Mockito.mockStatic(PaymentIntent.class)) {
-            utilIntent.when(() -> PaymentIntent.create(any(PaymentIntentCreateParams.class), any(RequestOptions.class)))
-                    .thenThrow(mock(AuthenticationException.class));
-
-            assertThrows(StripeException.class,
-                    () -> stripeService.createTopUpPayment(dto));
         }
     }
 

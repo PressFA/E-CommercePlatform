@@ -16,13 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Slf4j
-@Service
-@NullMarked
+@Transactional
+@Service @NullMarked
 @RequiredArgsConstructor
 public class ProductService {
     private final ProductRepository productRepository;
 
-    @Transactional("transactionManager")
     public UUID createProduct(CreateProductRequest creationData) {
         ProductEntity productEntity = ProductEntity.builder()
                 .name(creationData.name())
@@ -35,7 +34,6 @@ public class ProductService {
         return productEntity.getId();
     }
 
-    @Transactional("transactionManager")
     public ProductData patchProduct(PatchProductRequest patchingData) {
         ProductEntity product = productRepository.findById(patchingData.productId())
                 .orElseThrow(() -> new ProductNotFoundException(patchingData.productId()));

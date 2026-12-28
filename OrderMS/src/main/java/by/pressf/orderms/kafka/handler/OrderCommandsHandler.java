@@ -4,26 +4,27 @@ import by.pressf.core.dto.orchestration.commands.order.ConfirmOrderCommand;
 import by.pressf.core.dto.orchestration.commands.order.RejectOrderCommand;
 import by.pressf.core.dto.orchestration.events.order.OrderCompletedEvent;
 import by.pressf.core.dto.orchestration.events.order.OrderRejectedEvent;
-import by.pressf.orderms.kafka.publisher.KafkaEventPublisher;
 import by.pressf.orderms.service.IdempotencyService;
 import by.pressf.orderms.service.OrderService;
+import by.pressf.orderms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class OrderCommandsHandler {
     private final OrderService orderService;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
 
-    @Transactional("transactionManager")
-    public void handleConfirmOrderCommand(ConfirmOrderCommand command, String messageId) {
+    public void handleConfirmOrderCommand(ConfirmOrderCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         orderService.approveOrder(command.orderId());
@@ -31,13 +32,10 @@ public class OrderCommandsHandler {
 
         OrderCompletedEvent event = new OrderCompletedEvent(command.orderId(), command.username());
 
-        kafkaEventPublisher.sendOrderCompletedEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.saveOrderCompletedEvent(command.orderId(), event);
     }
 
-    @Transactional("transactionManager")
-    public void handleRejectOrderCommand(RejectOrderCommand command, String messageId) {
+    public void handleRejectOrderCommand(RejectOrderCommand command, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, command.getClass().getSimpleName());
 
         orderService.rejectOrder(command.orderId());
@@ -45,8 +43,6 @@ public class OrderCommandsHandler {
 
         OrderRejectedEvent event = new OrderRejectedEvent(command.orderId(), command.username());
 
-        kafkaEventPublisher.sendOrderRejectedEvent(command.orderId().toString(), event);
-
-        idempotencyService.saveIdempotentKey(messageId, command.getClass().getSimpleName());
+        outboxService.saveOrderRejectedEvent(command.orderId(), event);
     }
 }

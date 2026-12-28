@@ -34,13 +34,13 @@ public class CompensationSagaListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("productEventProvider")
@@ -48,13 +48,13 @@ public class CompensationSagaListenerUnitTests {
                                                                     String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("productEventProvider")
@@ -62,14 +62,14 @@ public class CompensationSagaListenerUnitTests {
                                                                            String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), anyString());
+                .handleProductReservationFailedEvent(any(ProductReservationFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
@@ -79,13 +79,13 @@ public class CompensationSagaListenerUnitTests {
                                                            String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("paymentEventProvider")
@@ -93,13 +93,13 @@ public class CompensationSagaListenerUnitTests {
                                                                String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("paymentEventProvider")
@@ -107,14 +107,14 @@ public class CompensationSagaListenerUnitTests {
                                                                       String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), anyString());
+                .handlePaymentChargeFailedEvent(any(PaymentChargeFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
@@ -124,13 +124,13 @@ public class CompensationSagaListenerUnitTests {
                                                               String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("userEventProvider")
@@ -138,13 +138,13 @@ public class CompensationSagaListenerUnitTests {
                                                                   String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("userEventProvider")
@@ -152,14 +152,14 @@ public class CompensationSagaListenerUnitTests {
                                                                          String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), anyString());
+                .handleUserBalanceDebitFailedEvent(any(UserBalanceDebitFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
@@ -169,13 +169,13 @@ public class CompensationSagaListenerUnitTests {
                                                              String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("orderEventProvider")
@@ -183,13 +183,13 @@ public class CompensationSagaListenerUnitTests {
                                                                  String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("orderEventProvider")
@@ -197,44 +197,43 @@ public class CompensationSagaListenerUnitTests {
                                                                         String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), anyString());
+                .handleOrderCompletionFailedEvent(any(OrderCompletionFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
 
     private static Stream<Arguments> productEventProvider() {
         return Stream.of(
-                Arguments.of(
-                        new ProductReservationFailedEvent(UUID.randomUUID(), "testUser"), "msg-1")
+                Arguments.of(new ProductReservationFailedEvent(UUID.randomUUID(), "testUser"),
+                        UUID.randomUUID().toString())
         );
     }
 
     private static Stream<Arguments> paymentEventProvider() {
         return Stream.of(
-                Arguments.of(
-                        new PaymentChargeFailedEvent(UUID.randomUUID(), "testUser"), "msg-2")
+                Arguments.of(new PaymentChargeFailedEvent(UUID.randomUUID(), "testUser"),
+                        UUID.randomUUID().toString())
         );
     }
 
     private static Stream<Arguments> userEventProvider() {
         return Stream.of(
-                Arguments.of(
-                        new UserBalanceDebitFailedEvent(UUID.randomUUID(), "testUser"), "msg-3")
+                Arguments.of(new UserBalanceDebitFailedEvent(UUID.randomUUID(), "testUser"),
+                        UUID.randomUUID().toString())
         );
     }
 
     private static Stream<Arguments> orderEventProvider() {
         return Stream.of(
-                Arguments.of(
-                        new OrderCompletionFailedEvent(UUID.randomUUID(), UUID.randomUUID(),
-                                "testUser", BigDecimal.TEN), "msg-4")
+                Arguments.of(new OrderCompletionFailedEvent(UUID.randomUUID(), UUID.randomUUID(),
+                        "testUser", BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 }

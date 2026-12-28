@@ -3,3 +3,7 @@ spring:
     import:
       - classpath:db-test.yaml
       - classpath:kafka-topics-test.yaml
+
+test:
+  debezium:
+    url: empty

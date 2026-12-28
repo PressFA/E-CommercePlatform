@@ -8,5 +8,4 @@ import org.springframework.stereotype.Repository;
 import java.util.UUID;
 
 @NullMarked @Repository
-public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
-}
+public interface ProductRepository extends JpaRepository<ProductEntity, UUID> { }

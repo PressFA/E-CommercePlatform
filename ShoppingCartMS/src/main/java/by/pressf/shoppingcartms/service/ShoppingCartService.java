@@ -12,6 +12,7 @@ import by.pressf.shoppingcartms.kafka.publisher.KafkaEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,25 +20,24 @@ import java.util.List;
 import java.util.UUID;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class ShoppingCartService {
     private final KafkaEventPublisher kafkaEventPublisher;
     private final ShoppingCartRepository shoppingCartRepository;
 
-    @Transactional(value = "transactionManager", readOnly = true)
+    @Transactional(readOnly = true)
     public List<CartInfo> getShoppingCartsByUser(UUID userId) {
         return shoppingCartRepository.findAllByUserId(userId);
     }
 
-    @Transactional("transactionManager")
+    @Transactional
     public CartInfo createCart(CreateCartRequest cartRequest) {
-        CartEntity checkCart = shoppingCartRepository.findByUserIdAndProductId(cartRequest.userId(), cartRequest.productId());
-
-        if (checkCart != null) {
-            throw new AppError(400, "This product is already in the shopping cart. You can't add the same product twice.");
-        }
+        shoppingCartRepository.findByUserIdAndProductId(cartRequest.userId(), cartRequest.productId())
+                .ifPresent(existing -> {
+                    throw new AppError(400,
+                            "This product is already in the shopping cart. You can't add the same product twice.");
+                });
 
         CartEntity cart = CartEntity.builder()
                 .userId(cartRequest.userId())
@@ -51,7 +51,7 @@ public class ShoppingCartService {
                 cart.getProductId(), cart.getQuantity());
     }
 
-    @Transactional("transactionManager")
+    @Transactional
     public CartInfo updateQuantity(QuantityChangeCart changeCart) {
         CartEntity cart = shoppingCartRepository.findById(changeCart.id())
                 .orElseThrow(() -> new AppError(404,
@@ -69,7 +69,7 @@ public class ShoppingCartService {
                 cart.getProductId(), cart.getQuantity());
     }
 
-    @Transactional("transactionManager")
+    @Transactional
     public void removeItemFromCart(UUID id) {
         CartEntity cart = shoppingCartRepository.findById(id)
                 .orElseThrow(() -> new AppError(404,
@@ -78,7 +78,8 @@ public class ShoppingCartService {
         shoppingCartRepository.delete(cart);
     }
 
-    @Transactional("transactionManager")
+    // Здесь не ставим @Transactional, так как держать открытое соединение с бд при другом соединении (в нашем
+    // примере с Kafka) - плохое решение. В findById и delete возникнут 2 короткие транзакции.
     public void createOrderFromShoppingCart(BuyProductRequest buyRequest) {
         CartEntity cart = shoppingCartRepository.findById(buyRequest.id())
                 .orElseThrow(() -> new AppError(404,
@@ -93,7 +94,13 @@ public class ShoppingCartService {
 
         kafkaEventPublisher.sendMessageCreateOrderShoppingCart(cart.getId().toString(), event);
 
-        shoppingCartRepository.delete(cart);
-        log.info("Shopping cart item id: {} has been successfully deleted from database after order placement", buyRequest.id());
+        try {
+            shoppingCartRepository.deleteById(cart.getId());
+            log.info("Shopping cart item id: {} has been successfully deleted from database after order placement",
+                    buyRequest.id());
+        } catch (DataAccessException e) {
+            log.error("Order event was sent to Kafka, but failed to delete cart item id: {}",
+                    buyRequest.id(), e);
+        }
     }
 }

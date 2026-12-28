@@ -1,0 +1,42 @@
+{
+  "name": "ecommerce-outbox-connector",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+    "topic.prefix": "ecommerce",
+
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.dbname": "ecommerce_db",
+    "database.user": "debezium_usr",
+    "database.password": "debezium_pass",
+
+    "slot.name": "ecommerce_outbox_slot",
+    "plugin.name": "pgoutput",
+    "publication.name": "ecommerce_outbox_pub",
+    "publication.autocreate.mode": "disabled",
+    "snapshot.mode": "no_data",
+
+    "table.include.list": ".*\\.outbox",
+
+    "heartbeat.interval.ms": "60000",
+    "heartbeat.action.query": "SELECT pg_logical_emit_message(true, 'heartbeat', now()::text)",
+    "message.prefix.exclude.list": "heartbeat",
+
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "value.converter": "org.apache.kafka.connect.storage.StringConverter",
+    "header.converter": "org.apache.kafka.connect.storage.StringConverter",
+
+    "transforms": "outbox,dropId",
+    "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+    "transforms.outbox.table.field.event.id": "id",
+    "transforms.outbox.table.field.event.key": "message_key",
+    "transforms.outbox.table.field.event.payload": "payload",
+    "transforms.outbox.route.by.field": "topic",
+    "transforms.outbox.route.topic.replacement": "${routedByValue}",
+    "transforms.outbox.table.fields.additional.placement": "type_id:header:__TypeId__,message_id:header:message_id",
+    "transforms.dropId.type": "org.apache.kafka.connect.transforms.DropHeaders",
+    "transforms.dropId.headers": "id",
+    "extended.headers.enabled": "false"
+  }
+}

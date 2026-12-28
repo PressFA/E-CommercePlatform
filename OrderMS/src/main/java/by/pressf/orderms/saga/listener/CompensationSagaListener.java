@@ -16,6 +16,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -25,11 +27,11 @@ public class CompensationSagaListener { // Здесь события, когда
 
     @KafkaHandler
     public void handle(@Payload ProductReservationFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The ProductReservationFailedEvent event from the errors-successful-events topic has been received");
 
-            handler.handleProductReservationFailedEvent(event, messageId);
+            handler.handleProductReservationFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -40,11 +42,11 @@ public class CompensationSagaListener { // Здесь события, когда
 
     @KafkaHandler
     public void handle(@Payload PaymentChargeFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The PaymentChargeFailedEvent event from the errors-successful-events topic has been received");
 
-            handler.handlePaymentChargeFailedEvent(event, messageId);
+            handler.handlePaymentChargeFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -55,11 +57,11 @@ public class CompensationSagaListener { // Здесь события, когда
 
     @KafkaHandler
     public void handle(@Payload UserBalanceDebitFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The UserBalanceDebitFailedEvent event from the errors-successful-events topic has been received");
 
-            handler.handleUserBalanceDebitFailedEvent(event, messageId);
+            handler.handleUserBalanceDebitFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -70,11 +72,11 @@ public class CompensationSagaListener { // Здесь события, когда
 
     @KafkaHandler
     public void handle(@Payload OrderCompletionFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The OrderCompletionFailedEvent event from the errors-successful-events topic has been received");
 
-            handler.handleOrderCompletionFailedEvent(event, messageId);
+            handler.handleOrderCompletionFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {

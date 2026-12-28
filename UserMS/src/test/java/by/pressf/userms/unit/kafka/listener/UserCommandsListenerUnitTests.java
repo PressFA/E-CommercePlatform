@@ -30,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,13 +46,13 @@ public class UserCommandsListenerUnitTests {
                                                     String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleDebitCommand")
@@ -61,13 +60,13 @@ public class UserCommandsListenerUnitTests {
                                                                String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleDebitCommand")
@@ -75,7 +74,7 @@ public class UserCommandsListenerUnitTests {
                                                                               String messageId) {
         // Arrange
         doThrow(mock(OptimisticLockingFailureException.class)).when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
 
@@ -84,7 +83,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         assertInstanceOf(OptimisticLockingFailureException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -97,7 +96,7 @@ public class UserCommandsListenerUnitTests {
                                                                      String messageId) {
         // Arrange
         doThrow(mock(UserNotFoundException.class)).when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
 
@@ -106,7 +105,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         assertInstanceOf(UserNotFoundException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -119,7 +118,7 @@ public class UserCommandsListenerUnitTests {
                                                                             String messageId) {
         // Arrange
         doThrow(mock(InsufficientBalanceException.class)).when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
 
@@ -128,7 +127,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         assertInstanceOf(InsufficientBalanceException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -141,7 +140,7 @@ public class UserCommandsListenerUnitTests {
                                                                             String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
 
@@ -150,7 +149,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), anyString());
+                .handleDebitUserBalanceCommand(any(DebitUserBalanceCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -163,7 +162,7 @@ public class UserCommandsListenerUnitTests {
 
         return Stream.of(
                 Arguments.of(new DebitUserBalanceCommand(uuid, uuid, "user@test.com",
-                        BigDecimal.TEN), "msg-test-123")
+                        BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 
@@ -172,13 +171,13 @@ public class UserCommandsListenerUnitTests {
                                                      String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleCancelCommand")
@@ -186,13 +185,13 @@ public class UserCommandsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleCancelCommand")
@@ -200,7 +199,7 @@ public class UserCommandsListenerUnitTests {
                                                                                String messageId) {
         // Arrange
         doThrow(mock(OptimisticLockingFailureException.class)).when(handler)
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
 
@@ -209,7 +208,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
 
         assertInstanceOf(OptimisticLockingFailureException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -222,7 +221,7 @@ public class UserCommandsListenerUnitTests {
                                                                       String messageId) {
         // Arrange
         doThrow(mock(UserNotFoundException.class)).when(handler)
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
 
@@ -231,7 +230,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
 
         assertInstanceOf(UserNotFoundException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -244,7 +243,7 @@ public class UserCommandsListenerUnitTests {
                                                                              String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
 
@@ -253,7 +252,7 @@ public class UserCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), anyString());
+                .handleCancelUserBalanceDebitCommand(any(CancelUserBalanceDebitCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -266,7 +265,7 @@ public class UserCommandsListenerUnitTests {
 
         return Stream.of(
                 Arguments.of(new CancelUserBalanceDebitCommand(uuid, uuid, "user@test.com",
-                                BigDecimal.TEN), "msg-test-123")
+                                BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 }

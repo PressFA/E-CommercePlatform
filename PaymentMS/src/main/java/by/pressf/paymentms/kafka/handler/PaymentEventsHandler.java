@@ -3,8 +3,8 @@ package by.pressf.paymentms.kafka.handler;
 import by.pressf.core.dto.choreography.events.BalanceTopUpCompletedEvent;
 import by.pressf.core.dto.choreography.events.UserBalanceCreditedEvent;
 import by.pressf.paymentms.dto.UserBalanceRequest;
-import by.pressf.paymentms.kafka.publisher.KafkaEventPublisher;
 import by.pressf.paymentms.service.IdempotencyService;
+import by.pressf.paymentms.service.OutboxService;
 import by.pressf.paymentms.service.PaymentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,17 +12,18 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class PaymentEventsHandler {
     private final PaymentService paymentService;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceCreditedEvent(UserBalanceCreditedEvent event, String messageId) {
+    public void handleUserBalanceCreditedEvent(UserBalanceCreditedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         paymentService.topUpBalance(new UserBalanceRequest(messageId, event.userId(), event.amount()));
@@ -36,8 +37,6 @@ public class PaymentEventsHandler {
                 bodyStr1 + bodyStr2
         );
 
-        kafkaEventPublisher.sendMessageBalanceTopUpCompletedEvent(event.userId().toString(), newEvent);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveBalanceTopUpCompletedEvent(event.userId(), newEvent);
     }
 }

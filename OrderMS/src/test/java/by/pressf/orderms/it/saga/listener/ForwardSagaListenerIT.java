@@ -1,5 +1,10 @@
 package by.pressf.orderms.it.saga.listener;
 
+import by.pressf.core.dto.orchestration.commands.emailnotification.SendEmailOrderCommand;
+import by.pressf.core.dto.orchestration.commands.order.ConfirmOrderCommand;
+import by.pressf.core.dto.orchestration.commands.payment.ChargePaymentCommand;
+import by.pressf.core.dto.orchestration.commands.product.ReserveProductCommand;
+import by.pressf.core.dto.orchestration.commands.user.DebitUserBalanceCommand;
 import by.pressf.core.dto.orchestration.events.order.OrderCompletedEvent;
 import by.pressf.core.dto.orchestration.events.order.OrderCreatedEvent;
 import by.pressf.core.dto.orchestration.events.payment.PaymentChargedEvent;
@@ -9,250 +14,219 @@ import by.pressf.orderms.dao.entity.OrderEntity;
 import by.pressf.orderms.dao.entity.OrderHistoryEntity;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
 import by.pressf.orderms.dao.entity.status.OrderStatus;
-import by.pressf.orderms.dao.repository.OrderHistoryRepository;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.kafka.test.utils.KafkaTestUtils;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.*;
 
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class ForwardSagaListenerIT extends BaseIT {
-    @Autowired
-    private OrderHistoryRepository orderHistoryRepository;
-
-    @BeforeAll
-    static void init() {
-        spyConsumer = createSpyConsumer(List.of("product-commands", "payment-commands", "user-commands",
-                "order-commands", "email-notification-commands", "order-ms-dlt"));
-    }
-
     @BeforeEach
     void setUp() {
-        spyConsumer.poll(Duration.ofMillis(100));
+        reset(orderRepository, orderHistoryRepository);
+        kafkaCollector.clear();
+        eventRepository.deleteAll();
         orderHistoryRepository.deleteAll();
         orderRepository.deleteAll();
     }
 
-    @AfterAll
-    static void destruct() { spyConsumer.close(); }
+    @Test
+    void should_PublishReserveProductCommandAndSaveHistory_When_OrderCreatedEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
 
-    @Test @Order(1)
-    void should_HandleOrderCreatedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
+        OrderCreatedEvent event = new OrderCreatedEvent(orderId, userId, "user@test.com", productId, 2);
 
-        OrderCreatedEvent event = new OrderCreatedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                UUID.randomUUID(),
-                2
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        // Act
+        sendMessage(inputTopic, event.orderId().toString(), event, messageId);
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "product-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, event.orderId().toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.value()).isNotNull();
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(record.headers().lastHeader("__TypeId__")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(ReserveProductCommand.class.getName());
+
+        ReserveProductCommand command = mapper.readValue(record.value(), ReserveProductCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.productId()).isEqualTo(productId);
+        assertThat(command.userId()).isEqualTo(userId);
+        assertThat(command.username()).isEqualTo("user@test.com");
+        assertThat(command.quantity()).isEqualTo(2);
 
         List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
+                .filter(h -> orderId.equals(h.getOrderId()))
                 .toList();
-
-//        assertThat(history).hasSize(1);
+        assertThat(history).hasSize(1);
         assertThat(history.getFirst().getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
         assertThat(history.getFirst().getReason())
                 .isEqualTo("OrderMS: starting to form an order for the user");
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(3)
-    void should_HandleProductReservedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        ProductReservedEvent event = new ProductReservedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "payment-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
-
-        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
-                .toList();
-
-//        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getReason()).isEqualTo("ProductMS: the product is reserved");
-    }
-
-    @Test @Order(5)
-    void should_HandlePaymentChargedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        PaymentChargedEvent event = new PaymentChargedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "user-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
-
-        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
-                .toList();
-
-//        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getReason()).isEqualTo("PaymentMS: the payment was successful");
-    }
-
-    @Test @Order(7)
-    void should_HandleUserBalanceDebitedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        UserBalanceDebitedEvent event = new UserBalanceDebitedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
-
-        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
-                .toList();
-
-//        assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getReason())
-                .isEqualTo("UserMS: the user's balance has been successfully changed");
-    }
-
-    @Test @Order(9)
-    void should_HandleOrderCompletedEvent_Successfully() {
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        OrderCompletedEvent event = new OrderCompletedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "email-notification-commands", Duration.ofSeconds(5));
-        assertThat(record.value()).contains(event.orderId().toString());
-
-        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
-                .filter(h -> h.getOrderId().equals(event.orderId()))
-                .toList();
-
-//        assertThat(history).hasSize(2);
-        assertThat(history.get(0).getReason())
-                .isEqualTo("OrderMS: The order status has been successfully changed to APPROVED");
-        assertThat(history.get(1).getReason())
-                .isEqualTo("OrderSaga: saga has completed its work");
-    }
-
-    @Test @Order(2)
-    void should_PublishToDltAndNotToProductCommands_When_DataAccessExceptionOccursDuringOrderCreated() {
+    @Test
+    void should_IgnoreDuplicateMessage_When_SameOrderCreatedEventSentTwice() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
         OrderCreatedEvent event = new OrderCreatedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                UUID.randomUUID(),
-                2
+                orderId, UUID.randomUUID(), "user@test.com", UUID.randomUUID(), 2
         );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+        await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
         // Assert
-        OrderCreatedEvent dltEvent = mapper.readValue(dltRecord.value(), OrderCreatedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        await()
+                .during(Duration.ofSeconds(3))
+                .atMost(Duration.ofSeconds(4))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> {
+                    assertThat(kafkaCollector.findAll(outputTopic, orderId.toString())).hasSize(1);
+                    assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
+                });
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "product-commands", Duration.ofSeconds(1)));
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).hasSize(1);
     }
 
-    @Test @Order(4)
-    void should_PublishToDltAndNotToPaymentCommands_When_DataAccessExceptionOccursDuringProductReserved() {
+    @Test
+    void should_PublishChargePaymentCommandAndSaveHistory_When_ProductReservedEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        ProductReservedEvent event = new ProductReservedEvent(orderId, userId, "user@test.com", BigDecimal.TEN);
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("payment.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(ChargePaymentCommand.class.getName());
+
+        ChargePaymentCommand command = mapper.readValue(record.value(), ChargePaymentCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.userId()).isEqualTo(userId);
+        assertThat(command.username()).isEqualTo("user@test.com");
+        assertThat(command.amount()).isEqualByComparingTo(BigDecimal.TEN);
+
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
+        assertThat(history.getFirst().getReason()).isEqualTo("ProductMS: the product is reserved");
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
+    }
+
+    @Test
+    void should_PublishDebitUserBalanceCommandAndSaveHistory_When_PaymentChargedEventIsValid() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        PaymentChargedEvent event = new PaymentChargedEvent(orderId, userId, "user@test.com", BigDecimal.TEN);
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("user.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(DebitUserBalanceCommand.class.getName());
+
+        DebitUserBalanceCommand command = mapper.readValue(record.value(), DebitUserBalanceCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.userId()).isEqualTo(userId);
+        assertThat(command.username()).isEqualTo("user@test.com");
+        assertThat(command.amount()).isEqualByComparingTo(BigDecimal.TEN);
+
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
+        assertThat(history.getFirst().getReason()).isEqualTo("PaymentMS: the payment was successful");
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
+    }
+
+    @Test
+    void should_PublishConfirmOrderCommandAndSaveHistory_When_UserBalanceDebitedEventIsValid() {
         // Arrange
         OrderEntity order = orderRepository.save(OrderEntity.builder()
                 .userId(UUID.randomUUID())
@@ -261,139 +235,301 @@ public class ForwardSagaListenerIT extends BaseIT {
                 .status(OrderStatus.CREATED)
                 .build());
 
-        ProductReservedEvent event = new ProductReservedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
-
-        // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
-
-        // Assert
-        ProductReservedEvent dltEvent = mapper.readValue(dltRecord.value(), ProductReservedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
-
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "payment-commands", Duration.ofSeconds(1)));
-    }
-
-    @Test @Order(6)
-    void should_PublishToDltAndNotToUserCommands_When_DataAccessExceptionOccursDuringPaymentCharged() {
-        // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
-        PaymentChargedEvent event = new PaymentChargedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
-
-        // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
-
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
-
-        // Assert
-        PaymentChargedEvent dltEvent = mapper.readValue(dltRecord.value(), PaymentChargedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
-
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "user-commands", Duration.ofSeconds(1)));
-    }
-
-    @Test @Order(8)
-    void should_PublishToDltAndNotToOrderCommands_When_DataAccessExceptionOccursDuringUserBalanceDebited() {
-        // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
-
+        UUID orderId = order.getId();
+        UUID messageId = UUID.randomUUID();
         UserBalanceDebitedEvent event = new UserBalanceDebitedEvent(
-                order.getId(),
-                UUID.randomUUID(),
-                "user@test.com",
-                BigDecimal.TEN
+                orderId, order.getUserId(), "user@test.com", BigDecimal.TEN
         );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("order.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
-        UserBalanceDebitedEvent dltEvent = mapper.readValue(dltRecord.value(), UserBalanceDebitedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(ConfirmOrderCommand.class.getName());
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "order-commands", Duration.ofSeconds(1)));
+        ConfirmOrderCommand command = mapper.readValue(record.value(), ConfirmOrderCommand.class);
+        assertThat(command.orderId()).isEqualTo(orderId);
+        assertThat(command.userId()).isEqualTo(order.getUserId());
+        assertThat(command.username()).isEqualTo("user@test.com");
+        assertThat(command.amount()).isEqualByComparingTo(BigDecimal.TEN);
+
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).anySatisfy(h -> {
+            assertThat(h.getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS);
+            assertThat(h.getReason()).isEqualTo("UserMS: the user's balance has been successfully changed");
+        });
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
     }
 
-    @Test @Order(10)
-    void should_PublishToDltAndNotToEmailNotificationCommands_When_DataAccessExceptionOccursDuringOrderCompleted() {
+    @Test
+    void should_PublishSendEmailCommandAndSaveHistory_When_OrderCompletedEventIsValid() {
         // Arrange
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
-                .userId(UUID.randomUUID())
-                .productId(UUID.randomUUID())
-                .quantity(5)
-                .status(OrderStatus.CREATED)
-                .build());
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        OrderCompletedEvent event = new OrderCompletedEvent(orderId, "user@test.com");
 
-        OrderCompletedEvent event = new OrderCompletedEvent(
-                order.getId(),
-                "user@test.com"
-        );
-        String topic = env.getRequiredProperty("successful-events.topic.name");
-        String messageId = UUID.randomUUID().toString();
-
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
-                .when(orderHistoryRepository).save(any(OrderHistoryEntity.class));
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
 
         // Act
-        sendMessage(topic, event.orderId().toString(), event, messageId);
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
 
-        ConsumerRecord<String, String> dltRecord =
-                KafkaTestUtils.getSingleRecord(spyConsumer, "order-ms-dlt", Duration.ofSeconds(5));
+        ConsumerRecord<String, String> record = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(outputTopic, orderId.toString()),
+                        Objects::nonNull
+                );
 
         // Assert
-        OrderCompletedEvent dltEvent = mapper.readValue(dltRecord.value(), OrderCompletedEvent.class);
-        assertThat(dltEvent.orderId()).isEqualTo(event.orderId());
-        assertThat(dltEvent.username()).isEqualTo(event.username());
+        assertThat(record.key()).isEqualTo(orderId.toString());
+        assertThat(record.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(record.headers().lastHeader("__TypeId__").value(), StandardCharsets.UTF_8))
+                .isEqualTo(SendEmailOrderCommand.class.getName());
+        assertThat(mapper.readValue(record.value(), SendEmailOrderCommand.class)).isNotNull();
+        assertThat(record.value()).contains("user@test.com", "The order has been placed!", orderId.toString());
 
-        assertThrows(Exception.class,
-                () -> KafkaTestUtils.getSingleRecord(spyConsumer, "email-notification-commands", Duration.ofSeconds(1)));
+        List<OrderHistoryEntity> history = orderHistoryRepository.findAll().stream()
+                .filter(h -> orderId.equals(h.getOrderId()))
+                .toList();
+        assertThat(history).hasSize(2);
+        assertThat(history).allSatisfy(h -> assertThat(h.getStatus()).isEqualTo(OrderHistoryStatus.SUCCESS));
+        assertThat(history)
+                .extracting(OrderHistoryEntity::getReason)
+                .containsExactlyInAnyOrder(
+                        "OrderMS: The order status has been successfully changed to APPROVED",
+                        "OrderSaga: saga has completed its work"
+                );
+
+        assertThat(eventRepository.existsById(messageId)).isTrue();
+        assertThat(kafkaCollector.find(dltTopic, orderId.toString())).isNull();
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringOrderCreated() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                orderId, UUID.randomUUID(), "user@test.com", UUID.randomUUID(), 2
+        );
+
+        doThrow(new OptimisticLockingFailureException("Database write failed"))
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("product.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        OrderCreatedEvent dltEvent = mapper.readValue(dltRecord.value(), OrderCreatedEvent.class);
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
+
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringProductReserved() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        ProductReservedEvent event = new ProductReservedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
+
+        doThrow(new OptimisticLockingFailureException("Database write failed"))
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("payment.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        ProductReservedEvent dltEvent = mapper.readValue(dltRecord.value(), ProductReservedEvent.class);
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
+
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringPaymentCharged() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        PaymentChargedEvent event = new PaymentChargedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
+
+        doThrow(new OptimisticLockingFailureException("Database write failed"))
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("user.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        PaymentChargedEvent dltEvent = mapper.readValue(dltRecord.value(), PaymentChargedEvent.class);
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
+
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringUserBalanceDebited() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        UserBalanceDebitedEvent event = new UserBalanceDebitedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
+
+        doThrow(new OptimisticLockingFailureException("Database write failed"))
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("order.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        UserBalanceDebitedEvent dltEvent = mapper.readValue(dltRecord.value(), UserBalanceDebitedEvent.class);
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
+
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
+    }
+
+    @Test
+    void should_PublishToDltWithoutRetries_When_DataAccessExceptionOccursDuringOrderCompleted() {
+        // Arrange
+        UUID orderId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        OrderCompletedEvent event = new OrderCompletedEvent(orderId, "user@test.com");
+
+        doThrow(new OptimisticLockingFailureException("Database write failed"))
+                .when(orderHistoryRepository)
+                .save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        String inputTopic = env.getRequiredProperty("successful-events.topic.name");
+        String outputTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("order.dlt.name");
+
+        // Act
+        sendMessage(inputTopic, orderId.toString(), event, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, orderId.toString()),
+                        Objects::nonNull
+                );
+
+        // Assert
+        verify(orderHistoryRepository, times(1)).save(argThat(h -> orderId.equals(h.getOrderId())));
+
+        assertThat(dltRecord.key()).isEqualTo(orderId.toString());
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        OrderCompletedEvent dltEvent = mapper.readValue(dltRecord.value(), OrderCompletedEvent.class);
+        assertThat(dltEvent.orderId()).isEqualTo(orderId);
+        assertThat(dltEvent.username()).isEqualTo("user@test.com");
+
+        assertThat(kafkaCollector.find(outputTopic, orderId.toString())).isNull();
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 }

@@ -52,7 +52,7 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testAnnotationProcessor 'org.projectlombok:lombok'
 
-    implementation 'by.pressf:core:0.1.5-SNAPSHOT'
+    implementation 'by.pressf:core:0.1.6.1-SNAPSHOT'
 }
 
 tasks.named('test') {

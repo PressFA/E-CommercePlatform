@@ -9,7 +9,6 @@ import by.pressf.userms.dto.internal.UserBalanceRequest;
 import by.pressf.userms.dto.internal.UserBalanceResponse;
 import by.pressf.userms.exception.InsufficientBalanceException;
 import by.pressf.userms.exception.UserNotFoundException;
-import by.pressf.userms.kafka.publisher.KafkaEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
@@ -19,14 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class UserService {
     private final UserRepository userRepository;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
 
-    @Transactional("transactionManager")
+    @Transactional
     public UUID createUser(CreateUserRequest userData) {
         UserEntity userEntity = UserEntity.builder()
                 .username(userData.username())
@@ -39,7 +37,7 @@ public class UserService {
         return userEntity.getId();
     }
 
-    @Transactional("transactionManager")
+    @Transactional
     public UserBalanceResponse topUpUserBalance(TopUpBalanceRequest req) {
         UserEntity user = userRepository.findById(req.userId())
                 .orElseThrow(() -> new UserNotFoundException(req.userId()));
@@ -55,7 +53,7 @@ public class UserService {
                 req.amount()
         );
 
-        kafkaEventPublisher.sendUserBalanceCreditedEvent(event.userId().toString(), event);
+        outboxService.saveUserBalanceCreditedEvent(event.userId(), event);
 
         return new UserBalanceResponse(user.getName(), user.getBalance());
     }

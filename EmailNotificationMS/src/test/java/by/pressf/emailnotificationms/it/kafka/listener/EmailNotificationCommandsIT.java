@@ -1,77 +1,105 @@
 package by.pressf.emailnotificationms.it.kafka.listener;
 
 import by.pressf.core.dto.orchestration.commands.emailnotification.SendEmailOrderCommand;
-import by.pressf.emailnotificationms.dao.entity.EventEntity;
-import by.pressf.emailnotificationms.dao.repository.EventRepository;
 import by.pressf.emailnotificationms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.*;
 
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class EmailNotificationCommandsIT extends BaseIT {
-    @Autowired
-    private EventRepository eventRepository;
-
     @BeforeEach
-    void setUp() { spyConsumer.poll(Duration.ofMillis(100)); }
+    void setUp() {
+        reset(mailSender);
+        kafkaCollector.clear();
+        eventRepository.deleteAll();
+    }
 
-    @Test @Order(1)
-    void should_ProcessCommandSuccessfullyAndNotPublishToDlt_When_CommandIsValid() {
+    @Test
+    void should_SendEmailAndNotPublishToDlt_When_CommandIsValid() {
         // Arrange
+        String messageKey = UUID.randomUUID().toString();
+        UUID messageId = UUID.randomUUID();
         SendEmailOrderCommand command = new SendEmailOrderCommand(
                 "test@mail.com",
                 "subject",
                 "body"
         );
 
+        String commandsTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("email-notification.dlt.name");
+
         // Act
-        sendMessage(env.getRequiredProperty("email-notification.commands.topic.name"),
-                UUID.randomUUID().toString(), command, UUID.randomUUID().toString());
+        sendMessage(commandsTopic, messageKey, command, messageId);
+
+        await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> eventRepository.existsById(messageId));
 
         // Assert
-        assertThrows(Exception.class, () ->
-                KafkaTestUtils.getSingleRecord(spyConsumer, TOPIC, Duration.ofSeconds(3)));
+        ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender, times(1)).send(messageCaptor.capture());
+
+        SimpleMailMessage sentMessage = messageCaptor.getValue();
+        assertThat(sentMessage.getTo()).containsExactly(command.email());
+        assertThat(sentMessage.getSubject()).isEqualTo(command.subject());
+        assertThat(sentMessage.getText()).isEqualTo(command.body());
+
+        assertThat(kafkaCollector.find(dltTopic, messageKey)).isNull();
     }
 
-    @Test @Order(1)
-    void should_IgnoreCommandAndNotPublishToDlt_When_MessageIsDuplicate() {
+    @Test
+    void should_IgnoreDuplicateMessage_When_SameCommandSentTwice() {
         // Arrange
-        String messageId = UUID.randomUUID().toString();
-        eventRepository.save(EventEntity.builder().messageId(messageId).build());
-
+        String messageKey = UUID.randomUUID().toString();
+        UUID messageId = UUID.randomUUID();
         SendEmailOrderCommand command = new SendEmailOrderCommand(
                 "test@mail.com",
                 "subject",
                 "body"
         );
 
+        String commandsTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("email-notification.dlt.name");
+
         // Act
-        sendMessage(env.getRequiredProperty("email-notification.commands.topic.name"),
-                UUID.randomUUID().toString(), command, messageId);
+        sendMessage(commandsTopic, messageKey, command, messageId);
+        await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> eventRepository.existsById(messageId));
+
+        sendMessage(commandsTopic, messageKey, command, messageId);
 
         // Assert
-        assertThrows(Exception.class, () ->
-                KafkaTestUtils.getSingleRecord(spyConsumer, TOPIC, Duration.ofSeconds(3)));
+        await()
+                .during(Duration.ofSeconds(3))
+                .atMost(Duration.ofSeconds(4))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> {
+                    verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
+                    assertThat(kafkaCollector.find(dltTopic, messageKey)).isNull();
+                });
     }
 
-    @Test @Order(2)
+    @Test
     void should_PublishToDltAfterRetries_When_MailSenderThrowsMailSendException() {
         // Arrange
         String messageKey = UUID.randomUUID().toString();
-
+        UUID messageId = UUID.randomUUID();
         SendEmailOrderCommand command = new SendEmailOrderCommand(
                 "test@mail.com",
                 "subject",
@@ -81,27 +109,40 @@ public class EmailNotificationCommandsIT extends BaseIT {
         doThrow(new MailSendException("SMTP server connection timeout"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
-        // Act
-        sendMessage(env.getRequiredProperty("email-notification.commands.topic.name"),
-                messageKey, command, UUID.randomUUID().toString());
+        String commandsTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("email-notification.dlt.name");
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, TOPIC, Duration.ofSeconds(12));
+        // Act
+        sendMessage(commandsTopic, messageKey, command, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(12))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, messageKey),
+                        Objects::nonNull
+                );
 
         // Assert
-        assertThat(record.key()).isEqualTo(messageKey);
-        assertThat(record.value()).isNotNull();
-        assertThat(record.headers().lastHeader("messageId")).isNotNull();
+        verify(mailSender, times(3)).send(any(SimpleMailMessage.class));
 
-        SendEmailOrderCommand command2 = mapper.readValue(record.value(), SendEmailOrderCommand.class);
-        assertThat(command2).isEqualTo(command);
+        assertThat(dltRecord.key()).isEqualTo(messageKey);
+        assertThat(dltRecord.value()).isNotNull();
+        assertThat(dltRecord.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        SendEmailOrderCommand dltCommand = mapper.readValue(dltRecord.value(), SendEmailOrderCommand.class);
+        assertThat(dltCommand).isEqualTo(command);
+
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 
-    @Test @Order(1)
-    void should_PublishToDltImmediatelyWithoutRetries_When_MailSenderThrowsMailAuthenticationException() {
+    @Test
+    void should_PublishToDltWithoutRetries_When_MailSenderThrowsMailAuthenticationException() {
         // Arrange
         String messageKey = UUID.randomUUID().toString();
-
+        UUID messageId = UUID.randomUUID();
         SendEmailOrderCommand command = new SendEmailOrderCommand(
                 "test@mail.com",
                 "subject",
@@ -111,19 +152,32 @@ public class EmailNotificationCommandsIT extends BaseIT {
         doThrow(new MailAuthenticationException("Invalid SMTP credentials"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
-        // Act
-        sendMessage(env.getRequiredProperty("email-notification.commands.topic.name"),
-                messageKey, command, UUID.randomUUID().toString());
+        String commandsTopic = env.getRequiredProperty("email-notification.commands.topic.name");
+        String dltTopic = env.getRequiredProperty("email-notification.dlt.name");
 
-        ConsumerRecord<String, String> record =
-                KafkaTestUtils.getSingleRecord(spyConsumer, TOPIC, Duration.ofSeconds(5));
+        // Act
+        sendMessage(commandsTopic, messageKey, command, messageId);
+
+        ConsumerRecord<String, String> dltRecord = await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .until(
+                        () -> kafkaCollector.find(dltTopic, messageKey),
+                        Objects::nonNull
+                );
 
         // Assert
-        assertThat(record.key()).isEqualTo(messageKey);
-        assertThat(record.value()).isNotNull();
-        assertThat(record.headers().lastHeader("messageId")).isNotNull();
+        verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
 
-        SendEmailOrderCommand command2 = mapper.readValue(record.value(), SendEmailOrderCommand.class);
-        assertThat(command2).isEqualTo(command);
+        assertThat(dltRecord.key()).isEqualTo(messageKey);
+        assertThat(dltRecord.value()).isNotNull();
+        assertThat(dltRecord.headers().lastHeader("message_id")).isNotNull();
+        assertThat(new String(dltRecord.headers().lastHeader("message_id").value(), StandardCharsets.UTF_8))
+                .isEqualTo(messageId.toString());
+
+        SendEmailOrderCommand dltCommand = mapper.readValue(dltRecord.value(), SendEmailOrderCommand.class);
+        assertThat(dltCommand).isEqualTo(command);
+
+        assertThat(eventRepository.existsById(messageId)).isFalse();
     }
 }

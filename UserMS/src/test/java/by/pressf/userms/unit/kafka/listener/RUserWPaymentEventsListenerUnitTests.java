@@ -23,7 +23,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,12 +35,12 @@ public class RUserWPaymentEventsListenerUnitTests {
                                         String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(command, messageId));
         verify(handler, times(1))
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handle")
@@ -49,12 +48,12 @@ public class RUserWPaymentEventsListenerUnitTests {
                                                    String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(command, messageId));
         verify(handler, times(1))
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handle")
@@ -62,14 +61,14 @@ public class RUserWPaymentEventsListenerUnitTests {
                                                                   String messageId) {
         // Arrange
         doThrow(mock(OptimisticLockingFailureException.class)).when(handler)
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         RetryableException exception = assertThrows(RetryableException.class,
                 () -> listener.handle(command, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(OptimisticLockingFailureException.class, exception.getCause());
     }
@@ -79,14 +78,14 @@ public class RUserWPaymentEventsListenerUnitTests {
                                                          String messageId) {
         // Arrange
         doThrow(mock(UserNotFoundException.class)).when(handler)
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException exception = assertThrows(NotRetryableException.class,
                 () -> listener.handle(command, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(UserNotFoundException.class, exception.getCause());
     }
@@ -96,14 +95,14 @@ public class RUserWPaymentEventsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException exception = assertThrows(NotRetryableException.class,
                 () -> listener.handle(command, messageId));
 
         verify(handler, times(1))
-                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), anyString());
+                .handleUserBalanceCreditFailedEvent(any(UserBalanceCreditFailedEvent.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
     }
@@ -113,7 +112,7 @@ public class RUserWPaymentEventsListenerUnitTests {
 
         return Stream.of(
                 Arguments.of(new UserBalanceCreditFailedEvent(uuid, "user@test.com",
-                        BigDecimal.TEN), "msg-test-123")
+                        BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 }

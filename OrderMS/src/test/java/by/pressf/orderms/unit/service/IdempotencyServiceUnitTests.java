@@ -1,7 +1,6 @@
 package by.pressf.orderms.unit.service;
 
 import by.pressf.core.exceptions.DuplicateMessageException;
-import by.pressf.orderms.dao.entity.EventEntity;
 import by.pressf.orderms.dao.repository.EventRepository;
 import by.pressf.orderms.service.IdempotencyService;
 import org.junit.jupiter.api.Test;
@@ -9,12 +8,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessException;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,51 +19,29 @@ public class IdempotencyServiceUnitTests {
     private @Mock EventRepository eventRepository;
     private @InjectMocks IdempotencyService idempotencyService;
 
+    // шаблон: <тестируемый-метод>_<метод-который-является-точкой-возвращаемого-значения>_<возвращаемое-значение>
+
     @Test
-    void idempotenceCheck_MessageAlreadyProcessed_ThrowsDuplicateMessageException() {
+    void idempotenceCheck_insertIfNotExists_ThrowDuplicateMessageException() {
         // Arrange
-        when(eventRepository.findByMessageId(anyString())).thenReturn(mock(EventEntity.class));
+        when(eventRepository.insertIfNotExists(any(UUID.class))).thenReturn(0);
 
         // Act & Assert
         assertThrows(DuplicateMessageException.class,
-                () -> idempotencyService.idempotenceCheck(String.valueOf(UUID.randomUUID()), "Event"));
+                () -> idempotencyService.idempotenceCheck(UUID.randomUUID(), "Event"));
 
-        verify(eventRepository, times(1)).findByMessageId(anyString());
+        verify(eventRepository, times(1)).insertIfNotExists(any(UUID.class));
     }
 
     @Test
-    void idempotenceCheck_MessageNotProcessed_CompletesSuccessfully() {
+    void idempotenceCheck_this_ReturnVoid() {
         // Arrange
-        when(eventRepository.findByMessageId(anyString())).thenReturn(null);
+        when(eventRepository.insertIfNotExists(any(UUID.class))).thenReturn(1);
 
         // Act
-        idempotencyService.idempotenceCheck(String.valueOf(UUID.randomUUID()), "Event");
+        idempotencyService.idempotenceCheck(UUID.randomUUID(), "Event");
 
         // Assert
-        verify(eventRepository, times(1)).findByMessageId(anyString());
-    }
-
-    @Test
-    void saveIdempotentKey_RepositorySaveFails_PropagatesDataAccessException() {
-        // Arrange
-        when(eventRepository.save(any(EventEntity.class))).thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class,
-                () -> idempotencyService.saveIdempotentKey(String.valueOf(UUID.randomUUID()), "Event"));
-
-        verify(eventRepository, times(1)).save(any(EventEntity.class));
-    }
-
-    @Test
-    void saveIdempotentKey_ValidData_SavesKey() {
-        // Arrange
-        when(eventRepository.save(any(EventEntity.class))).thenReturn(mock(EventEntity.class));
-
-        // Act
-        idempotencyService.saveIdempotentKey(String.valueOf(UUID.randomUUID()), "Event");
-
-        // Assert
-        verify(eventRepository, times(1)).save(any(EventEntity.class));
+        verify(eventRepository, times(1)).insertIfNotExists(any(UUID.class));
     }
 }

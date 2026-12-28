@@ -19,7 +19,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,13 +31,13 @@ public class ROrderWCartEventsListenerUnitTests {
                                                    String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("eventProvider")
@@ -46,13 +45,13 @@ public class ROrderWCartEventsListenerUnitTests {
                                                        String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("eventProvider")
@@ -60,14 +59,14 @@ public class ROrderWCartEventsListenerUnitTests {
                                                               String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> listener.handle(event, messageId));
 
         verify(handler, times(1))
-                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), anyString());
+                .handleCreateOrderShoppingCart(any(CreateOrderShoppingCart.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
@@ -76,7 +75,7 @@ public class ROrderWCartEventsListenerUnitTests {
         return Stream.of(
                 Arguments.of(
                         new CreateOrderShoppingCart(UUID.randomUUID(), "testUser",
-                                UUID.randomUUID(), 1), "msg-1")
+                                UUID.randomUUID(), 1), UUID.randomUUID().toString())
         );
     }
 }

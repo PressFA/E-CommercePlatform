@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -81,6 +82,28 @@ public class UserRestControllerUnitTests {
                         status().isInternalServerError(),
                         content().contentType(MediaType.APPLICATION_JSON),
                         jsonPath("$.error").value("Internal server database error")
+                );
+
+        verify(userService, times(1)).createUser(any(CreateUserRequest.class));
+    }
+
+    @Test
+    void createUser_DuplicateUsername_ReturnsConflict() throws Exception {
+        // Arrange
+        CreateUserRequest request =
+                new CreateUserRequest("test@test.com", "validpass", "validname");
+
+        when(userService.createUser(any(CreateUserRequest.class)))
+                .thenThrow(mock(DataIntegrityViolationException.class));
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/user")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(request)))
+                .andExpectAll(
+                        status().isConflict(),
+                        content().contentType(MediaType.APPLICATION_JSON),
+                        jsonPath("$.error").value("User with this username already exists")
                 );
 
         verify(userService, times(1)).createUser(any(CreateUserRequest.class));

@@ -29,7 +29,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,13 +45,13 @@ public class ProductCommandsListenerUnitTests {
                                                       String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleReserveCommand")
@@ -60,13 +59,13 @@ public class ProductCommandsListenerUnitTests {
                                                                  String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleReserveCommand")
@@ -74,7 +73,7 @@ public class ProductCommandsListenerUnitTests {
                                                                                 String messageId) {
         // Arrange
         doThrow(mock(OptimisticLockingFailureException.class))
-                .when(handler).handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .when(handler).handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -84,7 +83,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         assertInstanceOf(OptimisticLockingFailureException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -97,7 +96,7 @@ public class ProductCommandsListenerUnitTests {
                                                                           String messageId) {
         // Arrange
         doThrow(mock(ProductNotFoundException.class)).when(handler)
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -107,7 +106,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         assertInstanceOf(ProductNotFoundException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -120,7 +119,7 @@ public class ProductCommandsListenerUnitTests {
                                                                               String messageId) {
         // Arrange
         doThrow(mock(ProductInsufficientException.class)).when(handler)
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -130,7 +129,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         assertInstanceOf(ProductInsufficientException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -143,7 +142,7 @@ public class ProductCommandsListenerUnitTests {
                                                                               String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name"))
                 .thenReturn(SUCCESS_ERROR_TOPIC);
@@ -153,7 +152,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleReserveProductCommand(any(ReserveProductCommand.class), anyString());
+                .handleReserveProductCommand(any(ReserveProductCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(SUCCESS_ERROR_TOPIC, exception.getTopicName());
@@ -164,7 +163,7 @@ public class ProductCommandsListenerUnitTests {
     private static Stream<Arguments> handleReserveCommand() {
         return Stream.of(Arguments.of(
                 new ReserveProductCommand(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                        "testUser", 1), "msg-res-123")
+                        "testUser", 1), UUID.randomUUID().toString())
         );
     }
 
@@ -173,13 +172,13 @@ public class ProductCommandsListenerUnitTests {
                                                      String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleCancelCommand")
@@ -187,13 +186,13 @@ public class ProductCommandsListenerUnitTests {
                                                                 String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("handleCancelCommand")
@@ -201,7 +200,7 @@ public class ProductCommandsListenerUnitTests {
                                                                                String messageId) {
         // Arrange
         doThrow(mock(OptimisticLockingFailureException.class)).when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -211,7 +210,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         assertInstanceOf(OptimisticLockingFailureException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -224,7 +223,7 @@ public class ProductCommandsListenerUnitTests {
                                                                                 String messageId) {
         // Arrange
         doThrow(mock(ProductHistoryNotFoundException.class)).when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -234,7 +233,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         assertInstanceOf(ProductHistoryNotFoundException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -247,7 +246,7 @@ public class ProductCommandsListenerUnitTests {
                                                                                   String messageId) {
         // Arrange
         doThrow(mock(ProductNotFoundByOrderIdException.class)).when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -257,7 +256,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         assertInstanceOf(ProductNotFoundByOrderIdException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -270,7 +269,7 @@ public class ProductCommandsListenerUnitTests {
                                                                              String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATE_ERROR_TOPIC);
@@ -280,7 +279,7 @@ public class ProductCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), anyString());
+                .handleCancelProductReservationCommand(any(CancelProductReservationCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, exception.getCause());
         assertEquals(COMPENSATE_ERROR_TOPIC, exception.getTopicName());
@@ -291,7 +290,7 @@ public class ProductCommandsListenerUnitTests {
     private static Stream<Arguments> handleCancelCommand() {
         return Stream.of(Arguments.of(
                 new CancelProductReservationCommand(UUID.randomUUID(), "testUser"),
-                "msg-can-123"
+                UUID.randomUUID().toString()
         ));
     }
 }

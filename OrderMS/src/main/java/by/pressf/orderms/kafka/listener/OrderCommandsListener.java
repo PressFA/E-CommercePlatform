@@ -18,6 +18,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -28,11 +30,11 @@ public class OrderCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload ConfirmOrderCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The ConfirmOrderCommand command from the order-commands topic has been received");
 
-            handler.handleConfirmOrderCommand(command, messageId);
+            handler.handleConfirmOrderCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OrderNotFoundException | DataAccessException e) {
@@ -52,11 +54,11 @@ public class OrderCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload RejectOrderCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.warn("The RejectOrderCommand command from the order-commands topic has been received");
 
-            handler.handleRejectOrderCommand(command, messageId);
+            handler.handleRejectOrderCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OrderNotFoundException | DataAccessException e) {

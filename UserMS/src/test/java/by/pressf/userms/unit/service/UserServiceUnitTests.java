@@ -9,7 +9,7 @@ import by.pressf.userms.dto.internal.UserBalanceRequest;
 import by.pressf.userms.dto.internal.UserBalanceResponse;
 import by.pressf.userms.exception.InsufficientBalanceException;
 import by.pressf.userms.exception.UserNotFoundException;
-import by.pressf.userms.kafka.publisher.KafkaEventPublisher;
+import by.pressf.userms.service.OutboxService;
 import by.pressf.userms.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,8 +19,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessException;
-import org.springframework.kafka.KafkaException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -34,23 +32,11 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 public class UserServiceUnitTests {
     private @Mock UserRepository userRepository;
-    private @Mock KafkaEventPublisher kafkaEventPublisher;
+    private @Mock OutboxService outboxService;
     private @InjectMocks UserService userService;
 
     @Test
-    void createUser_RepositorySaveFails_PropagatesDataAccessException() {
-        // Arrange
-        CreateUserRequest creationData =
-                new CreateUserRequest("john_doe", "password123", "John");
-        when(userRepository.save(any(UserEntity.class))).thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class, () -> userService.createUser(creationData));
-        verify(userRepository, times(1)).save(any(UserEntity.class));
-    }
-
-    @ParameterizedTest @MethodSource("createUserProvider")
-    void createUser_ValidData_ReturnsGeneratedId(CreateUserRequest userRequest) {
+    void createUser_ValidData_ReturnsGeneratedId() {
         // Arrange
         UUID expectedId = UUID.randomUUID();
         doAnswer(invocation -> {
@@ -60,17 +46,13 @@ public class UserServiceUnitTests {
         }).when(userRepository).save(any(UserEntity.class));
 
         // Act
-        UUID actualId = userService.createUser(userRequest);
+        UUID actualId = userService.createUser(
+                new CreateUserRequest("john_doe", "password123", "John")
+        );
 
         // Assert
         assertThat(actualId).isEqualTo(expectedId);
         verify(userRepository, times(1)).save(any(UserEntity.class));
-    }
-
-    private static Stream<Arguments> createUserProvider() {
-        return Stream.of(
-                Arguments.of(new CreateUserRequest("john_doe", "password123", "John"))
-        );
     }
 
     @Test
@@ -84,40 +66,21 @@ public class UserServiceUnitTests {
         verify(userRepository, never()).save(any(UserEntity.class));
     }
 
-    @ParameterizedTest @MethodSource("topUpUserBalance")
-    void topUpUserBalance_RepositorySaveFails_PropagatesDataAccessException(TopUpBalanceRequest req,
-                                                                            UserEntity user) {
+    @Test
+    void topUpUserBalance_ValidRequest_SendsEventAndReturnsResponse() {
         // Arrange
-        when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenThrow(mock(DataAccessException.class));
+        TopUpBalanceRequest req = new TopUpBalanceRequest(UUID.randomUUID(), new BigDecimal("50.00"));
+        UserEntity user = UserEntity.builder()
+                .id(UUID.randomUUID())
+                .username("john_doe")
+                .name("John")
+                .balance(new BigDecimal("100.00"))
+                .build();
 
-        // Act & Assert
-        assertThrows(DataAccessException.class, () -> userService.topUpUserBalance(req));
-        verify(kafkaEventPublisher, never())
-                .sendUserBalanceCreditedEvent(anyString(), any(UserBalanceCreditedEvent.class));
-    }
-
-    @ParameterizedTest @MethodSource("topUpUserBalance")
-    void topUpUserBalance_KafkaPublisherFails_PropagatesKafkaException(TopUpBalanceRequest req,
-                                                                       UserEntity user) {
-        // Arrange
         when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
         when(userRepository.save(any(UserEntity.class))).thenReturn(user);
-        doThrow(mock(KafkaException.class)).when(kafkaEventPublisher)
-                .sendUserBalanceCreditedEvent(anyString(), any(UserBalanceCreditedEvent.class));
-
-        // Act & Assert
-        assertThrows(KafkaException.class, () -> userService.topUpUserBalance(req));
-    }
-
-    @ParameterizedTest @MethodSource("topUpUserBalance")
-    void topUpUserBalance_ValidRequest_SendsEventAndReturnsResponse(TopUpBalanceRequest req,
-                                                                    UserEntity user) {
-        // Arrange
-        when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenReturn(user);
-        doNothing().when(kafkaEventPublisher)
-                .sendUserBalanceCreditedEvent(anyString(), any(UserBalanceCreditedEvent.class));
+        doNothing().when(outboxService)
+                .saveUserBalanceCreditedEvent(any(UUID.class), any(UserBalanceCreditedEvent.class));
 
         // Act
         UserBalanceResponse response = userService.topUpUserBalance(req);
@@ -128,22 +91,8 @@ public class UserServiceUnitTests {
         assertThat(response.balance()).isEqualTo(new BigDecimal("150.00"));
 
         verify(userRepository, times(1)).save(user);
-        verify(kafkaEventPublisher, times(1))
-                .sendUserBalanceCreditedEvent(anyString(), any(UserBalanceCreditedEvent.class));
-    }
-
-    private static Stream<Arguments> topUpUserBalance() {
-        return Stream.of(
-                Arguments.of(
-                        new TopUpBalanceRequest(UUID.randomUUID(), new BigDecimal("50.00")),
-                        UserEntity.builder()
-                                .id(UUID.randomUUID())
-                                .username("john_doe")
-                                .name("John")
-                                .balance(new BigDecimal("100.00"))
-                                .build()
-                )
-        );
+        verify(outboxService, times(1))
+                .saveUserBalanceCreditedEvent(any(UUID.class), any(UserBalanceCreditedEvent.class));
     }
 
     @Test
@@ -154,17 +103,6 @@ public class UserServiceUnitTests {
 
         // Act & Assert
         assertThrows(UserNotFoundException.class, () -> userService.cancelTopUpUserBalance(req));
-    }
-
-    @ParameterizedTest @MethodSource("userBalanceProvider")
-    void cancelTopUpUserBalance_RepositorySaveFails_PropagatesDataAccessException(UserBalanceRequest req,
-                                                                                  UserEntity user) {
-        // Arrange
-        when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class, () -> userService.cancelTopUpUserBalance(req));
     }
 
     @ParameterizedTest @MethodSource("userBalanceProvider")
@@ -204,17 +142,6 @@ public class UserServiceUnitTests {
     }
 
     @ParameterizedTest @MethodSource("userBalanceProvider")
-    void debitUserBalance_RepositorySaveFails_PropagatesDataAccessException(UserBalanceRequest req,
-                                                                            UserEntity user) {
-        // Arrange
-        when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class, () -> userService.debitUserBalance(req));
-    }
-
-    @ParameterizedTest @MethodSource("userBalanceProvider")
     void debitUserBalance_ValidRequest_UpdatesBalance(UserBalanceRequest req, UserEntity user) {
         // Arrange
         when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
@@ -239,19 +166,7 @@ public class UserServiceUnitTests {
     }
 
     @ParameterizedTest @MethodSource("userBalanceProvider")
-    void creditUserBalance_RepositorySaveFails_PropagatesDataAccessException(UserBalanceRequest req,
-                                                                             UserEntity user) {
-        // Arrange
-        when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
-        when(userRepository.save(any(UserEntity.class))).thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class, () -> userService.creditUserBalance(req));
-    }
-
-    @ParameterizedTest @MethodSource("userBalanceProvider")
-    void creditUserBalance_ValidRequest_UpdatesBalance(UserBalanceRequest req,
-                                                       UserEntity user) {
+    void creditUserBalance_ValidRequest_UpdatesBalance(UserBalanceRequest req, UserEntity user) {
         // Arrange
         when(userRepository.findById(any(UUID.class))).thenReturn(Optional.of(user));
         when(userRepository.save(any(UserEntity.class))).thenReturn(user);

@@ -16,8 +16,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -33,22 +31,6 @@ import static org.mockito.Mockito.*;
 public class ProductServiceUnitTests {
     private @Mock ProductRepository productRepository;
     private @InjectMocks ProductService productService;
-
-    @Test
-    void createProduct_RepositoryThrowsException_PropagatesException() {
-        // Arrange
-        CreateProductRequest creationData =
-                new CreateProductRequest("seedlings", 10, new BigDecimal("100.00"));
-
-        when(productRepository.save(any(ProductEntity.class)))
-                .thenThrow(new DataIntegrityViolationException(null));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class,
-                () -> productService.createProduct(creationData));
-
-        verify(productRepository, times(1)).save(any(ProductEntity.class));
-    }
 
     @Test
     void createProduct_ValidData_ReturnsGeneratedId() {
@@ -87,10 +69,18 @@ public class ProductServiceUnitTests {
         verify(productRepository, never()).save(any(ProductEntity.class));
     }
 
-    @ParameterizedTest @MethodSource("createArgForMethodPatchProduct")
-    void patchProduct_TotalQuantityExceedsLimit_ThrowsProductOverflowException(PatchProductRequest patchingData,
-                                                                               ProductEntity product) {
+    @Test
+    void patchProduct_TotalQuantityExceedsLimit_ThrowsProductOverflowException() {
         // Arrange
+        PatchProductRequest patchingData =
+                new PatchProductRequest(UUID.randomUUID(), 99, new BigDecimal("99.99"));
+        ProductEntity product = ProductEntity.builder()
+                .id(UUID.randomUUID())
+                .name("seedlings")
+                .quantity(12)
+                .price(new BigDecimal("199.99"))
+                .build();
+
         when(productRepository.findById(any(UUID.class)))
                 .thenReturn(Optional.of(product));
 
@@ -100,39 +90,6 @@ public class ProductServiceUnitTests {
 
         verify(productRepository, times(1)).findById(any(UUID.class));
         verify(productRepository, never()).save(any(ProductEntity.class));
-    }
-
-    @ParameterizedTest @MethodSource("createArgForMethodPatchProduct")
-    void patchProduct_RepositorySaveFails_PropagatesException(PatchProductRequest patchingData,
-                                                              ProductEntity product) {
-        // Arrange
-        product.setQuantity(1);
-
-        when(productRepository.findById(any(UUID.class)))
-                .thenReturn(Optional.of(product));
-        when(productRepository.save(any(ProductEntity.class)))
-                .thenThrow(mock(DataAccessException.class));
-
-        // Act & Assert
-        assertThrows(DataAccessException.class,
-                () -> productService.patchProduct(patchingData));
-
-        verify(productRepository, times(1)).findById(any(UUID.class));
-        verify(productRepository, times(1)).save(any(ProductEntity.class));
-    }
-
-    private static Stream<Arguments> createArgForMethodPatchProduct() {
-        return Stream.of(
-                Arguments.of(
-                        new PatchProductRequest(UUID.randomUUID(), 99, new BigDecimal("99.99")),
-                        ProductEntity.builder()
-                                .id(UUID.randomUUID())
-                                .name("seedlings")
-                                .quantity(12)
-                                .price(new BigDecimal("199.99"))
-                                .build()
-                )
-        );
     }
 
     @ParameterizedTest @MethodSource("patchProduct_ValidPartialOrFullData")

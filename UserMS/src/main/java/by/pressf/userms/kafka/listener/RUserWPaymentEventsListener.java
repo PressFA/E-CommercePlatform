@@ -16,6 +16,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -25,11 +27,11 @@ public class RUserWPaymentEventsListener {
 
     @KafkaHandler
     public void handle(@Payload UserBalanceCreditFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The UserBalanceCreditFailedEvent event from the r-user-w-payment-events topic has been received");
 
-            handler.handleUserBalanceCreditFailedEvent(event, messageId);
+            handler.handleUserBalanceCreditFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OptimisticLockingFailureException e) {
