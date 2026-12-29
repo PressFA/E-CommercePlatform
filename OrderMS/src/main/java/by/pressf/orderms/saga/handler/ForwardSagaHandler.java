@@ -11,9 +11,9 @@ import by.pressf.core.dto.orchestration.events.payment.PaymentChargedEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservedEvent;
 import by.pressf.core.dto.orchestration.events.user.UserBalanceDebitedEvent;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
-import by.pressf.orderms.saga.publisher.KafkaCommandPublisher;
 import by.pressf.orderms.service.IdempotencyService;
 import by.pressf.orderms.service.OrderHistoryService;
+import by.pressf.orderms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
@@ -21,18 +21,18 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class ForwardSagaHandler {
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
     private final OrderHistoryService orderHistoryService;
-    private final KafkaCommandPublisher kafkaCommandPublisher;
 
-    @Transactional("transactionManager")
-    public void handleOrderCreatedEvent(OrderCreatedEvent event, String messageId) {
+    public void handleOrderCreatedEvent(OrderCreatedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -45,13 +45,10 @@ public class ForwardSagaHandler {
                 event.username(),
                 event.quantity()
         );
-        kafkaCommandPublisher.sendReserveProductCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveReserveProductCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleProductReservedEvent(ProductReservedEvent event, String messageId) {
+    public void handleProductReservedEvent(ProductReservedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -63,13 +60,10 @@ public class ForwardSagaHandler {
                 event.username(),
                 event.amount()
         );
-        kafkaCommandPublisher.sendChargePaymentCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveChargePaymentCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handlePaymentChargedEvent(PaymentChargedEvent event, String messageId) {
+    public void handlePaymentChargedEvent(PaymentChargedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -81,13 +75,10 @@ public class ForwardSagaHandler {
                 event.username(),
                 event.amount()
         );
-        kafkaCommandPublisher.sendDebitUserBalanceCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveDebitUserBalanceCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceDebitedEvent(UserBalanceDebitedEvent event, String messageId) {
+    public void handleUserBalanceDebitedEvent(UserBalanceDebitedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -99,13 +90,10 @@ public class ForwardSagaHandler {
                 event.username(),
                 event.amount()
         );
-        kafkaCommandPublisher.sendConfirmOrderCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveConfirmOrderCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleOrderCompletedEvent(OrderCompletedEvent event, String messageId) {
+    public void handleOrderCompletedEvent(OrderCompletedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
@@ -119,11 +107,9 @@ public class ForwardSagaHandler {
                 "The order has been placed!",
                 bodyStr1 + bodyStr2
         );
-        kafkaCommandPublisher.sendSendEmailOrderCommand(event.orderId().toString(), command);
+        outboxService.saveSendEmailOrderCommand(event.orderId(), command);
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.SUCCESS,
                 "OrderSaga: saga has completed its work");
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
     }
 }

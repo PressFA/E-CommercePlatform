@@ -23,6 +23,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -33,11 +35,11 @@ public class ProductCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload ReserveProductCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The ReserveProductCommand command from the product-commands topic has been received");
 
-            handler.handleReserveProductCommand(command, messageId);
+            handler.handleReserveProductCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OptimisticLockingFailureException e) {
@@ -59,11 +61,11 @@ public class ProductCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload CancelProductReservationCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.warn("The CancelProductReservationCommand command from the product-commands topic has been received");
 
-            handler.handleCancelProductReservationCommand(command, messageId);
+            handler.handleCancelProductReservationCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OptimisticLockingFailureException e) {

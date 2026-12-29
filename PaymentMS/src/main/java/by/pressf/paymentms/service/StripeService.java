@@ -16,8 +16,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 public class StripeService {
     public String createPayment(StripeOrderPaymentDto dto) throws StripeException {
         PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
@@ -33,7 +32,7 @@ public class StripeService {
                 .build();
 
         PaymentIntent paymentIntent = PaymentIntent.create(params, options);
-        log.info("{}", paymentIntent.getStatus());
+
         return paymentIntent.getId();
     }
 
@@ -47,6 +46,7 @@ public class StripeService {
                 .build();
 
         Refund refund = Refund.create(params, options);
+
         return refund.getId();
     }
 
@@ -62,6 +62,7 @@ public class StripeService {
                 .build();
 
         PaymentIntent paymentIntent = PaymentIntent.create(params, options);
+
         return paymentIntent.getId();
     }
 }

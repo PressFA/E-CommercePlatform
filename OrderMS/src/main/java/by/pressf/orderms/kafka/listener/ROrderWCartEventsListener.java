@@ -13,6 +13,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -22,11 +24,11 @@ public class ROrderWCartEventsListener {
 
     @KafkaHandler
     public void handle(@Payload CreateOrderShoppingCart event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The CreateOrderShoppingCart event from the r-order-w-cart-events topic has been received");
 
-            handler.handleCreateOrderShoppingCart(event, messageId);
+            handler.handleCreateOrderShoppingCart(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {

@@ -1,19 +1,18 @@
 package by.pressf.shoppingcartms.dao.entity;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.util.UUID;
 
-@Data @Builder
+@Builder
+@Setter @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity @Table(name = "shopping_carts")
 public class CartEntity {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;

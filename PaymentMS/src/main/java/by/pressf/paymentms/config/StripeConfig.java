@@ -12,7 +12,5 @@ public class StripeConfig {
     private final Environment env;
 
     @PostConstruct
-    public void init() {
-        Stripe.apiKey = env.getRequiredProperty("stripe.api-key");
-    }
+    public void init() { Stripe.apiKey = env.getRequiredProperty("stripe.api-key"); }
 }

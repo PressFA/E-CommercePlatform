@@ -2,21 +2,20 @@ package by.pressf.orderms.dao.entity;
 
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
-@Data @Builder
+@Builder
+@Setter @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity @Table(name = "orders_history")
 public class OrderHistoryEntity {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
     @Column(name = "order_id", nullable = false, updatable = false)
     private UUID orderId;

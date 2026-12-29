@@ -2,22 +2,21 @@ package by.pressf.paymentms.dao.entity;
 
 import by.pressf.paymentms.dao.entity.type.PaymentType;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import org.hibernate.annotations.UuidGenerator;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
-@Data @Builder
+@Builder
+@Setter @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity @Table(name = "payments")
 public class PaymentEntity {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
     @Column(name = "user_id", nullable = false, updatable = false)
     private UUID userId;

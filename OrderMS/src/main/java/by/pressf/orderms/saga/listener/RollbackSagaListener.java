@@ -16,6 +16,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -25,11 +27,11 @@ public class RollbackSagaListener { // Здесь события на продо
 
     @KafkaHandler
     public void handle(@Payload OrderRejectedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The OrderRejectedEvent event from the compensating-events topic has been received");
 
-            handler.handleOrderRejectedEvent(event, messageId);
+            handler.handleOrderRejectedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -40,11 +42,11 @@ public class RollbackSagaListener { // Здесь события на продо
 
     @KafkaHandler
     public void handle(@Payload ProductReservationCanceledEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The ProductReservationCanceledEvent event from the compensating-events topic has been received");
 
-            handler.handleProductReservationCanceledEvent(event, messageId);
+            handler.handleProductReservationCanceledEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -55,11 +57,11 @@ public class RollbackSagaListener { // Здесь события на продо
 
     @KafkaHandler
     public void handle(@Payload PaymentRefundedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The PaymentRefundedEvent event from the compensating-events topic has been received");
 
-            handler.handlePaymentRefundedEvent(event, messageId);
+            handler.handlePaymentRefundedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -70,11 +72,11 @@ public class RollbackSagaListener { // Здесь события на продо
 
     @KafkaHandler
     public void handle(@Payload UserBalanceDebitCanceledEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The UserBalanceDebitCanceledEvent event from the compensating-events topic has been received");
 
-            handler.handleUserBalanceDebitCanceledEvent(event, messageId);
+            handler.handleUserBalanceDebitCanceledEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {

@@ -17,12 +17,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class ProductHistoryService {
     private final ProductRepository productRepository;
@@ -51,11 +49,8 @@ public class ProductHistoryService {
     }
 
     public void cancelProductReservation(UUID orderId) {
-        ProductHistoryEntity productHistory = productHistoryRepository.findByOrderId(orderId);
-
-        if (Objects.isNull(productHistory)) {
-            throw new ProductHistoryNotFoundException(orderId);
-        }
+        ProductHistoryEntity productHistory = productHistoryRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new ProductHistoryNotFoundException(orderId));
 
         ProductEntity product = productRepository.findById(productHistory.getProduct().getId())
                 .orElseThrow(() -> new ProductNotFoundByOrderIdException(productHistory.getProduct().getId()));

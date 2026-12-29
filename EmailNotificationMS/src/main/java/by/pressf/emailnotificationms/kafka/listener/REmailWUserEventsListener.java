@@ -18,6 +18,8 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -29,16 +31,14 @@ public class REmailWUserEventsListener {
     @KafkaHandler
     @Transactional
     public void handle(@Payload BalanceTopUpFailedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.warn("The BalanceTopUpFailedEvent event from the r-email-w-user-events topic has been received");
 
-            idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
+            idempotencyService.idempotenceCheck(UUID.fromString(messageId), event.getClass().getSimpleName());
 
             emailService.sendEmail(event.email(), event.subject(), event.body());
             log.warn("The email was successfully delivered to the post office {}", event.email());
-
-            idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (MailSendException e) {

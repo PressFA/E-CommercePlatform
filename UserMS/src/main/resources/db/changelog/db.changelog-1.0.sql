@@ -2,7 +2,7 @@
 
 --changeset pressf:1
 CREATE TABLE users (
-    id UUID DEFAULT gen_random_uuid(),
+    id UUID,
     username VARCHAR(24) NOT NULL,
     password VARCHAR(16) NOT NULL,
     name VARCHAR(16) NOT NULL,
@@ -16,10 +16,23 @@ CREATE TABLE users (
 
 --changeset pressf:2
 CREATE TABLE processed_messages (
-    id BIGINT GENERATED ALWAYS AS IDENTITY,
-    message_id VARCHAR(40) NOT NULL,
+    message_id UUID,
 
-    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (id),
-    CONSTRAINT UQ_ProcessedMessages_message_id UNIQUE (message_id)
+    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (message_id)
 );
 --rollback DROP TABLE IF EXISTS processed_messages;
+
+--changeset pressf:3
+CREATE TABLE outbox (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    topic VARCHAR(64) NOT NULL,
+    message_key UUID NOT NULL,
+    payload TEXT NOT NULL,
+    type_id VARCHAR(255) NOT NULL,
+    message_id UUID NOT NULL,
+
+    CONSTRAINT PK_Outbox PRIMARY KEY (id)
+);
+
+--changeset pressf:4
+SELECT public.register_outbox('user_schema');

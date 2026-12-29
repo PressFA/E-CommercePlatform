@@ -13,8 +13,7 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Service;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class PaymentService {
     private final StripeService stripeService;
@@ -23,7 +22,9 @@ public class PaymentService {
     public void createOrderPayment(CreateOrderPaymentRequest req) {
         try {
             log.info("Sending a payment to a bank gateway");
-            String stripeId = stripeService.createPayment(new StripeOrderPaymentDto(req.idempotencyKey(), req.amount()));
+            String stripeId = stripeService.createPayment(
+                    new StripeOrderPaymentDto(req.idempotencyKey().toString(), req.amount())
+            );
             log.info("The payment sent to the bank gateway was successful");
 
             PaymentEntity payment = PaymentEntity.builder()
@@ -43,14 +44,13 @@ public class PaymentService {
 
     public void refundOrderPayment(RefundPaymentRequest req) {
         try {
-            PaymentEntity payment = paymentRepository.findByOrderId(req.orderId());
-
-            if (payment == null) {
-                throw new PaymentNotFoundByOrderIdException(req.orderId());
-            }
+            PaymentEntity payment = paymentRepository.findByOrderId(req.orderId())
+                    .orElseThrow(() -> new PaymentNotFoundByOrderIdException(req.orderId()));
 
             log.warn("Sending a refund to the bank gateway");
-            String stripeId = stripeService.createRefundPayment(new StripeRefundDto(req.idempotencyKey(), payment.getStripeId()));
+            String stripeId = stripeService.createRefundPayment(
+                    new StripeRefundDto(req.idempotencyKey().toString(), payment.getStripeId())
+            );
             log.warn("The refund sent to the bank gateway was successfully completed");
 
             PaymentEntity createPayment = PaymentEntity.builder()
@@ -71,7 +71,9 @@ public class PaymentService {
     public void topUpBalance(UserBalanceRequest req) {
         try {
             log.info("Sending a balance top-up request to the bank gateway");
-            String stripeId = stripeService.createTopUpPayment(new StripeUserPaymentDto(req.idempotencyKey(), req.amount()));
+            String stripeId = stripeService.createTopUpPayment(
+                    new StripeUserPaymentDto(req.idempotencyKey().toString(), req.amount())
+            );
             log.info("The balance top-up request to the bank gateway was successful");
 
             PaymentEntity payment = PaymentEntity.builder()

@@ -24,7 +24,6 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,13 +40,13 @@ public class OrderCommandsListenerUnitTests {
                                                     String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("confirmCommandProvider")
@@ -55,13 +54,13 @@ public class OrderCommandsListenerUnitTests {
                                                         String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("confirmCommandProvider")
@@ -69,7 +68,7 @@ public class OrderCommandsListenerUnitTests {
                                                              String messageId) {
         // Arrange
         doThrow(mock(OrderNotFoundException.class)).when(handler)
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name")).thenReturn(SUCCESS_TOPIC);
 
@@ -78,7 +77,7 @@ public class OrderCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         assertInstanceOf(OrderNotFoundException.class, ex.getCause());
         assertEquals(SUCCESS_TOPIC, ex.getTopicName());
@@ -91,7 +90,7 @@ public class OrderCommandsListenerUnitTests {
                                                                String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-successful-events.topic.name")).thenReturn(SUCCESS_TOPIC);
 
@@ -100,7 +99,7 @@ public class OrderCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), anyString());
+                .handleConfirmOrderCommand(any(ConfirmOrderCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
         assertEquals(SUCCESS_TOPIC, ex.getTopicName());
@@ -111,7 +110,7 @@ public class OrderCommandsListenerUnitTests {
     private static Stream<Arguments> confirmCommandProvider() {
         return Stream.of(
                 Arguments.of(new ConfirmOrderCommand(UUID.randomUUID(), UUID.randomUUID(),
-                        "user", BigDecimal.TEN), "msg-1")
+                        "user", BigDecimal.TEN), UUID.randomUUID().toString())
         );
     }
 
@@ -120,13 +119,13 @@ public class OrderCommandsListenerUnitTests {
                                                    String messageId) {
         // Arrange
         doNothing().when(handler)
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("rejectCommandProvider")
@@ -134,13 +133,13 @@ public class OrderCommandsListenerUnitTests {
                                                        String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(handler)
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         // Act & Assert
         assertDoesNotThrow(() -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
     }
 
     @ParameterizedTest @MethodSource("rejectCommandProvider")
@@ -148,7 +147,7 @@ public class OrderCommandsListenerUnitTests {
                                                             String messageId) {
         // Arrange
         doThrow(mock(OrderNotFoundException.class)).when(handler)
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATING_TOPIC);
@@ -158,7 +157,7 @@ public class OrderCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         assertInstanceOf(OrderNotFoundException.class, ex.getCause());
         assertEquals(COMPENSATING_TOPIC, ex.getTopicName());
@@ -171,7 +170,7 @@ public class OrderCommandsListenerUnitTests {
                                                               String messageId) {
         // Arrange
         doThrow(mock(DataAccessException.class)).when(handler)
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         when(env.getRequiredProperty("errors-compensating-events.topic.name"))
                 .thenReturn(COMPENSATING_TOPIC);
@@ -181,7 +180,7 @@ public class OrderCommandsListenerUnitTests {
                 () -> listener.handleCommand(command, messageId));
 
         verify(handler, times(1))
-                .handleRejectOrderCommand(any(RejectOrderCommand.class), anyString());
+                .handleRejectOrderCommand(any(RejectOrderCommand.class), any(UUID.class));
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
         assertEquals(COMPENSATING_TOPIC, ex.getTopicName());
@@ -191,7 +190,8 @@ public class OrderCommandsListenerUnitTests {
 
     private static Stream<Arguments> rejectCommandProvider() {
         return Stream.of(
-                Arguments.of(new RejectOrderCommand(UUID.randomUUID(), "user"), "msg-2")
+                Arguments.of(new RejectOrderCommand(UUID.randomUUID(), "user"),
+                        UUID.randomUUID().toString())
         );
     }
 }

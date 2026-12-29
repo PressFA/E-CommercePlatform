@@ -9,8 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class OrderHistoryService {
     private final OrderHistoryRepository orderHistoryRepository;

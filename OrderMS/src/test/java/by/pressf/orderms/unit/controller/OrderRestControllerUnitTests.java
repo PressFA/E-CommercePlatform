@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
-import org.springframework.kafka.KafkaException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
@@ -76,27 +75,6 @@ public class OrderRestControllerUnitTests {
                         status().isInternalServerError(),
                         content().contentType(MediaType.APPLICATION_JSON),
                         jsonPath("$.error").value("Internal server database error")
-                );
-
-        verify(orderService, times(1)).createOrder(any());
-    }
-
-    @Test
-    void createOrder_KafkaError_ReturnsInternalServerError() throws Exception {
-        // Arrange
-        CreateOrderRequest request =
-                new CreateOrderRequest(UUID.randomUUID(), "test@test.com", UUID.randomUUID(), 5);
-
-        when(orderService.createOrder(any())).thenThrow(mock(KafkaException.class));
-
-        // Act & Assert
-        mockMvc.perform(post("/api/v1/order")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(request)))
-                .andExpectAll(
-                        status().isInternalServerError(),
-                        content().contentType(MediaType.APPLICATION_JSON),
-                        jsonPath("$.error").value("An unexpected error occurred")
                 );
 
         verify(orderService, times(1)).createOrder(any());

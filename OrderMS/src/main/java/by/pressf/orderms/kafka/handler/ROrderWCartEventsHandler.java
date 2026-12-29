@@ -10,16 +10,17 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class ROrderWCartEventsHandler {
     private final OrderService orderService;
     private final IdempotencyService idempotencyService;
 
-    @Transactional("transactionManager")
-    public void handleCreateOrderShoppingCart(CreateOrderShoppingCart event, String messageId) {
+    public void handleCreateOrderShoppingCart(CreateOrderShoppingCart event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         log.info("Received a request from a user with the ID {} to create an order for an item with the ID {}, quantity {}",
@@ -33,7 +34,5 @@ public class ROrderWCartEventsHandler {
         );
 
         orderService.createOrder(orderCreationData);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
     }
 }

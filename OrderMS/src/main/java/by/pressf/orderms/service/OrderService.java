@@ -6,7 +6,6 @@ import by.pressf.orderms.dao.entity.status.OrderStatus;
 import by.pressf.orderms.dao.repository.OrderRepository;
 import by.pressf.orderms.dto.internal.OrderCreationData;
 import by.pressf.orderms.exception.OrderNotFoundException;
-import by.pressf.orderms.kafka.publisher.KafkaEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
@@ -16,14 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Slf4j
-@Service
-@NullMarked
+@Service @NullMarked
 @RequiredArgsConstructor
 public class OrderService {
+    private final OutboxService outboxService;
     private final OrderRepository orderRepository;
-    private final KafkaEventPublisher kafkaEventPublisher;
 
-    @Transactional("transactionManager")
+    @Transactional
     public UUID createOrder(OrderCreationData creationData) {
         OrderEntity orderEntity = OrderEntity.builder()
                 .userId(creationData.userId())
@@ -42,7 +40,7 @@ public class OrderService {
                 creationData.quantity()
         );
 
-        kafkaEventPublisher.sendOrderCreatedEvent(event.orderId().toString(), event);
+        outboxService.saveOrderCreatedEvent(event.orderId(), event);
 
         return orderEntity.getId();
     }

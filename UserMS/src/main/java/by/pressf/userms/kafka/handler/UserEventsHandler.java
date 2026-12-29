@@ -3,8 +3,8 @@ package by.pressf.userms.kafka.handler;
 import by.pressf.core.dto.choreography.events.BalanceTopUpFailedEvent;
 import by.pressf.core.dto.choreography.events.UserBalanceCreditFailedEvent;
 import by.pressf.userms.dto.internal.UserBalanceRequest;
-import by.pressf.userms.kafka.publisher.KafkaEventPublisher;
 import by.pressf.userms.service.IdempotencyService;
+import by.pressf.userms.service.OutboxService;
 import by.pressf.userms.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,17 +12,18 @@ import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class UserEventsHandler {
     private final UserService userService;
     private final IdempotencyService idempotencyService;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxService outboxService;
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceCreditFailedEvent(UserBalanceCreditFailedEvent event, String messageId) {
+    public void handleUserBalanceCreditFailedEvent(UserBalanceCreditFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         userService.cancelTopUpUserBalance(new UserBalanceRequest(event.userId(), event.amount()));
@@ -36,8 +37,6 @@ public class UserEventsHandler {
                 bodyStr1 + bodyStr2
         );
 
-        kafkaEventPublisher.sendMessageBalanceTopUpFailedEvent(event.userId().toString(), newEvent);
-
-        idempotencyService.saveIdempotentKey(messageId, newEvent.getClass().getSimpleName());
+        outboxService.saveBalanceTopUpFailedEvent(event.userId(), newEvent);
     }
 }

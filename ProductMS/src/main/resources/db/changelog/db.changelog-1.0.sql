@@ -28,9 +28,22 @@ CREATE TABLE product_history (
 
 --changeset pressf:3
 CREATE TABLE processed_messages (
-    id BIGINT GENERATED ALWAYS AS IDENTITY,
-    message_id VARCHAR(40) NOT NULL,
+    message_id UUID,
 
-    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (id),
-    CONSTRAINT UQ_ProcessedMessages_message_id UNIQUE (message_id)
+    CONSTRAINT PK_ProcessedMessages PRIMARY KEY (message_id)
 );
+
+--changeset pressf:4
+CREATE TABLE outbox (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    topic VARCHAR(64) NOT NULL,
+    message_key UUID NOT NULL,
+    payload TEXT NOT NULL,
+    type_id VARCHAR(255) NOT NULL,
+    message_id UUID NOT NULL,
+
+    CONSTRAINT PK_Outbox PRIMARY KEY (id)
+);
+
+--changeset pressf:5
+SELECT public.register_outbox('product_schema');

@@ -36,7 +36,7 @@ public class KafkaConsumerConfig {
     ConsumerFactory<String, Object> consumerFactory() {
         Map<String, Object> config = new HashMap<>();
         config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                env.getRequiredProperty("spring.kafka.consumer.bootstrap-servers"));
+                env.getRequiredProperty("spring.kafka.bootstrap-servers"));
         config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ErrorHandlingDeserializer.class);
         config.put(ErrorHandlingDeserializer.VALUE_DESERIALIZER_CLASS, JacksonJsonDeserializer.class);
@@ -48,29 +48,25 @@ public class KafkaConsumerConfig {
         return new DefaultKafkaConsumerFactory<>(config);
     }
 
-    @Bean // Бин-настройщик
-    ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
-            ConsumerFactory<String, Object> consumerFactory,
-            DeadLetterPublishingRecoverer recoverer
-    ) {
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
-                new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(consumerFactory);
+    @Bean
+    ProducerFactory<String, Object> producerFactoryDlt() {
+        Map<String, Object> config = new HashMap<>();
+        config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                env.getRequiredProperty("spring.kafka.bootstrap-servers"));
+        config.put(ProducerConfig.ACKS_CONFIG, "all");
+        config.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, "5");
+        config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "true");
+        config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JacksonJsonSerializer.class);
 
-        DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer,
-                new FixedBackOff(3000, 3));
-
-        errorHandler.addNotRetryableExceptions(NotRetryableException.class);
-        errorHandler.addRetryableExceptions(RetryableException.class);
-        factory.setCommonErrorHandler(errorHandler);
-
-        return factory;
+        return new DefaultKafkaProducerFactory<>(config);
     }
 
-    /*
-    Вторым параметром возвращаемого значения, передаётся лямбда-выражение, которое описывает
-    логику обработки сообщения перед публикацией в dead letter topic (DLT)
-    */
+    @Bean
+    KafkaTemplate<String, Object> kafkaTemplateDlt(ProducerFactory<String, Object> producerFactoryDlt) {
+        return new KafkaTemplate<>(producerFactoryDlt);
+    }
+
     @Bean
     DeadLetterPublishingRecoverer recoverer(KafkaTemplate<String, Object> kafkaTemplateDlt) {
         return new DeadLetterPublishingRecoverer(kafkaTemplateDlt,
@@ -78,7 +74,7 @@ public class KafkaConsumerConfig {
                     if (ex.getCause() instanceof EventException e && e.getValue() != null) {
                         ProducerRecord<String, Object> record =
                                 new ProducerRecord<>(e.getTopicName(), e.getKey(), e.getValue());
-                        record.headers().add("messageId", e.getMessageId().getBytes());
+                        record.headers().add("message_id", e.getMessageId().getBytes());
 
                         try {
                             kafkaTemplateDlt.send(record).get();
@@ -104,25 +100,22 @@ public class KafkaConsumerConfig {
         );
     }
 
-    @Bean // Бин-kafkaTemplate для отправки сообщений в dead letter topic (DLT)
-    KafkaTemplate<String, Object> kafkaTemplateDlt(ProducerFactory<String, Object> producerFactoryDlt) {
-        return new KafkaTemplate<>(producerFactoryDlt);
-    }
+    @Bean
+    ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
+            ConsumerFactory<String, Object> consumerFactory,
+            DeadLetterPublishingRecoverer recoverer
+    ) {
+        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(consumerFactory);
 
-    @Bean // Бин-продюсер, который принимает мёртвые сообщения
-    ProducerFactory<String, Object> producerFactoryDlt() {
-        Map<String, Object> config = new HashMap<>();
-        config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                env.getRequiredProperty("spring.kafka.producer.bootstrap-servers"));
-        config.put(ProducerConfig.ACKS_CONFIG,
-                env.getRequiredProperty("spring.kafka.producer.acks"));
-        config.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION,
-                env.getRequiredProperty("spring.kafka.producer.properties.max.in.flight.requests.per.connection"));
-        config.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG,
-                env.getRequiredProperty("spring.kafka.producer.properties.enable.idempotence"));
-        config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JacksonJsonSerializer.class);
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer,
+                new FixedBackOff(3000, 2));
 
-        return new DefaultKafkaProducerFactory<>(config);
+        errorHandler.addNotRetryableExceptions(NotRetryableException.class);
+        errorHandler.addRetryableExceptions(RetryableException.class);
+        factory.setCommonErrorHandler(errorHandler);
+
+        return factory;
     }
 }

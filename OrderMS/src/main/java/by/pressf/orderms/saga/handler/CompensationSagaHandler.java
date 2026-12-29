@@ -9,26 +9,27 @@ import by.pressf.core.dto.orchestration.events.payment.PaymentChargeFailedEvent;
 import by.pressf.core.dto.orchestration.events.product.ProductReservationFailedEvent;
 import by.pressf.core.dto.orchestration.events.user.UserBalanceDebitFailedEvent;
 import by.pressf.orderms.dao.entity.status.OrderHistoryStatus;
-import by.pressf.orderms.saga.publisher.KafkaCommandPublisher;
 import by.pressf.orderms.service.IdempotencyService;
 import by.pressf.orderms.service.OrderHistoryService;
+import by.pressf.orderms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Slf4j
-@Component
-@NullMarked
+@Transactional
+@Component @NullMarked
 @RequiredArgsConstructor
 public class CompensationSagaHandler {
+    private final OutboxService outboxService;
     private final IdempotencyService idempotencyService;
     private final OrderHistoryService orderHistoryService;
-    private final KafkaCommandPublisher kafkaCommandPublisher;
 
-    @Transactional("transactionManager")
-    public void handleProductReservationFailedEvent(ProductReservationFailedEvent event, String messageId) {
+    public void handleProductReservationFailedEvent(ProductReservationFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.FAIL,
@@ -38,13 +39,10 @@ public class CompensationSagaHandler {
                 event.orderId(),
                 event.username()
         );
-        kafkaCommandPublisher.sendRejectOrderCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRejectOrderCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handlePaymentChargeFailedEvent(PaymentChargeFailedEvent event, String messageId) {
+    public void handlePaymentChargeFailedEvent(PaymentChargeFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.FAIL,
@@ -54,13 +52,10 @@ public class CompensationSagaHandler {
                 event.orderId(),
                 event.username()
         );
-        kafkaCommandPublisher.sendCancelProductReservationCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveCancelProductReservationCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleUserBalanceDebitFailedEvent(UserBalanceDebitFailedEvent event, String messageId) {
+    public void handleUserBalanceDebitFailedEvent(UserBalanceDebitFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.FAIL,
@@ -70,13 +65,10 @@ public class CompensationSagaHandler {
                 event.orderId(),
                 event.username()
         );
-        kafkaCommandPublisher.sendRefundPaymentCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveRefundPaymentCommand(command.orderId(), command);
     }
 
-    @Transactional("transactionManager")
-    public void handleOrderCompletionFailedEvent(OrderCompletionFailedEvent event, String messageId) {
+    public void handleOrderCompletionFailedEvent(OrderCompletionFailedEvent event, UUID messageId) {
         idempotencyService.idempotenceCheck(messageId, event.getClass().getSimpleName());
 
         orderHistoryService.createHistoryLog(event.orderId(), OrderHistoryStatus.FAIL,
@@ -88,8 +80,6 @@ public class CompensationSagaHandler {
                 event.username(),
                 event.amount()
         );
-        kafkaCommandPublisher.sendCancelUserBalanceDebitCommand(command.orderId().toString(), command);
-
-        idempotencyService.saveIdempotentKey(messageId, event.getClass().getSimpleName());
+        outboxService.saveCancelUserBalanceDebitCommand(command.orderId(), command);
     }
 }

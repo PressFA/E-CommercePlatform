@@ -21,6 +21,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -31,11 +33,11 @@ public class UserCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload DebitUserBalanceCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The DebitUserBalanceCommand command from the user-commands topic has been received");
 
-            handler.handleDebitUserBalanceCommand(command, messageId);
+            handler.handleDebitUserBalanceCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OptimisticLockingFailureException e) {
@@ -57,11 +59,11 @@ public class UserCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload CancelUserBalanceDebitCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The CancelUserBalanceDebitCommand command from the user-commands topic has been received");
 
-            handler.handleCancelUserBalanceDebitCommand(command, messageId);
+            handler.handleCancelUserBalanceDebitCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (OptimisticLockingFailureException e) {

@@ -18,6 +18,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
 
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,16 +35,14 @@ public class EmailCommandsListenerUnitTests {
     void handleCommand_Success_ReturnsNormally(SendEmailOrderCommand command,
                                                String messageId) {
         // Arrange
-        doNothing().when(idempotencyService).idempotenceCheck(anyString(), anyString());
+        doNothing().when(idempotencyService).idempotenceCheck(any(UUID.class), anyString());
         doNothing().when(emailService).sendEmail(anyString(), anyString(), anyString());
-        doNothing().when(idempotencyService).saveIdempotentKey(anyString(), anyString());
 
         // Act & Assert
         assertDoesNotThrow(() -> emailCommandsListener.handleCommand(command, messageId));
 
-        verify(idempotencyService, times(1)).idempotenceCheck(anyString(), anyString());
+        verify(idempotencyService, times(1)).idempotenceCheck(any(UUID.class), anyString());
         verify(emailService, times(1)).sendEmail(anyString(), anyString(), anyString());
-        verify(idempotencyService, times(1)).saveIdempotentKey(anyString(), anyString());
     }
 
     @ParameterizedTest @MethodSource("arguments")
@@ -51,21 +50,20 @@ public class EmailCommandsListenerUnitTests {
                                                           String messageId) {
         // Arrange
         doThrow(mock(DuplicateMessageException.class)).when(idempotencyService)
-                .idempotenceCheck(anyString(), anyString());
+                .idempotenceCheck(any(UUID.class), anyString());
 
         // Act & Assert
         assertDoesNotThrow(() -> emailCommandsListener.handleCommand(command, messageId));
 
-        verify(idempotencyService, times(1)).idempotenceCheck(anyString(), anyString());
+        verify(idempotencyService, times(1)).idempotenceCheck(any(UUID.class), anyString());
         verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
-        verify(idempotencyService, never()).saveIdempotentKey(anyString(), anyString());
     }
 
     @ParameterizedTest @MethodSource("arguments")
     void handleCommand_MailSendError_ThrowsRetryableException(SendEmailOrderCommand command,
                                                               String messageId) {
         // Arrange
-        doNothing().when(idempotencyService).idempotenceCheck(anyString(), anyString());
+        doNothing().when(idempotencyService).idempotenceCheck(any(UUID.class), anyString());
         doThrow(mock(MailSendException.class)).when(emailService)
                 .sendEmail(anyString(), anyString(), anyString());
 
@@ -73,9 +71,8 @@ public class EmailCommandsListenerUnitTests {
         RetryableException ex = assertThrows(RetryableException.class,
                 () -> emailCommandsListener.handleCommand(command, messageId));
 
-        verify(idempotencyService, times(1)).idempotenceCheck(anyString(), anyString());
+        verify(idempotencyService, times(1)).idempotenceCheck(any(UUID.class), anyString());
         verify(emailService, times(1)).sendEmail(anyString(), anyString(), anyString());
-        verify(idempotencyService, never()).saveIdempotentKey(anyString(), anyString());
 
         assertInstanceOf(MailSendException.class, ex.getCause());
     }
@@ -84,7 +81,7 @@ public class EmailCommandsListenerUnitTests {
     void handleCommand_GenericMailError_ThrowsNotRetryableException(SendEmailOrderCommand command,
                                                                     String messageId) {
         // Arrange
-        doNothing().when(idempotencyService).idempotenceCheck(anyString(), anyString());
+        doNothing().when(idempotencyService).idempotenceCheck(any(UUID.class), anyString());
         doThrow(mock(MailException.class)).when(emailService)
                 .sendEmail(anyString(), anyString(), anyString());
 
@@ -92,9 +89,8 @@ public class EmailCommandsListenerUnitTests {
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> emailCommandsListener.handleCommand(command, messageId));
 
-        verify(idempotencyService, times(1)).idempotenceCheck(anyString(), anyString());
+        verify(idempotencyService, times(1)).idempotenceCheck(any(UUID.class), anyString());
         verify(emailService, times(1)).sendEmail(anyString(), anyString(), anyString());
-        verify(idempotencyService, never()).saveIdempotentKey(anyString(), anyString());
 
         assertInstanceOf(MailException.class, ex.getCause());
     }
@@ -103,18 +99,15 @@ public class EmailCommandsListenerUnitTests {
     void handleCommand_DataAccessError_ThrowsNotRetryableException(SendEmailOrderCommand command,
                                                                    String messageId) {
         // Arrange
-        doNothing().when(idempotencyService).idempotenceCheck(anyString(), anyString());
-        doNothing().when(emailService).sendEmail(anyString(), anyString(), anyString());
-        doThrow(mock(DataAccessException.class)).when(idempotencyService)
-                .saveIdempotentKey(anyString(), anyString());
+        doThrow(mock(DataAccessException.class))
+                .when(idempotencyService).idempotenceCheck(any(UUID.class), anyString());
 
         // Act & Assert
         NotRetryableException ex = assertThrows(NotRetryableException.class,
                 () -> emailCommandsListener.handleCommand(command, messageId));
 
-        verify(idempotencyService, times(1)).idempotenceCheck(anyString(), anyString());
-        verify(emailService, times(1)).sendEmail(anyString(), anyString(), anyString());
-        verify(idempotencyService, times(1)).saveIdempotentKey(anyString(), anyString());
+        verify(idempotencyService, times(1)).idempotenceCheck(any(UUID.class), anyString());
+        verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
 
         assertInstanceOf(DataAccessException.class, ex.getCause());
     }
@@ -122,7 +115,7 @@ public class EmailCommandsListenerUnitTests {
     private static Stream<Arguments> arguments() {
         return Stream.of(
                 Arguments.of(new SendEmailOrderCommand("test@mail.com", "title", "text"),
-                        "msg-123-test")
+                        UUID.randomUUID().toString())
         );
     }
 }

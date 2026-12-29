@@ -17,6 +17,8 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -26,11 +28,11 @@ public class ForwardSagaListener { // Здесь события, когда вс
 
     @KafkaHandler
     public void handle(@Payload OrderCreatedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The OrderCreatedEvent event from the successful-events topic has been received");
 
-            handler.handleOrderCreatedEvent(event, messageId);
+            handler.handleOrderCreatedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -41,11 +43,11 @@ public class ForwardSagaListener { // Здесь события, когда вс
 
     @KafkaHandler
     public void handle(@Payload ProductReservedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The ProductReservedEvent event from the successful-events topic has been received");
 
-            handler.handleProductReservedEvent(event, messageId);
+            handler.handleProductReservedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -56,11 +58,11 @@ public class ForwardSagaListener { // Здесь события, когда вс
 
     @KafkaHandler
     public void handle(@Payload PaymentChargedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The PaymentChargedEvent event from the successful-events topic has been received");
 
-            handler.handlePaymentChargedEvent(event, messageId);
+            handler.handlePaymentChargedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -71,11 +73,11 @@ public class ForwardSagaListener { // Здесь события, когда вс
 
     @KafkaHandler
     public void handle(@Payload UserBalanceDebitedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The UserBalanceDebitedEvent event from the successful-events topic has been received");
 
-            handler.handleUserBalanceDebitedEvent(event, messageId);
+            handler.handleUserBalanceDebitedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {
@@ -86,11 +88,11 @@ public class ForwardSagaListener { // Здесь события, когда вс
 
     @KafkaHandler
     public void handle(@Payload OrderCompletedEvent event,
-                       @Header("messageId") String messageId) {
+                       @Header("message_id") String messageId) {
         try {
             log.info("The OrderCompletedEvent event from the successful-events topic has been received");
 
-            handler.handleOrderCompletedEvent(event, messageId);
+            handler.handleOrderCompletedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (DataAccessException e) {

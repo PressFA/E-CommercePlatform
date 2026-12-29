@@ -108,8 +108,7 @@ public class ProductRestControllerUnitTests {
         verify(productService, times(1)).createProduct(any(CreateProductRequest.class));
     }
 
-    @ParameterizedTest
-    @MethodSource("provideInvalidPatchRequests")
+    @ParameterizedTest @MethodSource("provideInvalidPatchRequests")
     void patchProduct_InvalidData_ReturnsBadRequest(PatchProductRequest invalidRequest) throws Exception {
         // Arrange & Act & Assert
         mockMvc.perform(patch("/api/v1/product")

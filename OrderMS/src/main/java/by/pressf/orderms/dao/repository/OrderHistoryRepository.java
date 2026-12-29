@@ -8,5 +8,4 @@ import org.springframework.stereotype.Repository;
 import java.util.UUID;
 
 @NullMarked @Repository
-public interface OrderHistoryRepository extends JpaRepository<OrderHistoryEntity, UUID> {
-}
+public interface OrderHistoryRepository extends JpaRepository<OrderHistoryEntity, UUID> { }

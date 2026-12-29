@@ -32,11 +32,11 @@ public class PaymentCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload ChargePaymentCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.info("The ChargePaymentCommand command from the payment-commands topic has been received");
 
-            handler.handleChargePaymentCommand(command, messageId);
+            handler.handleChargePaymentCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (PaymentFailedException e) {
@@ -58,11 +58,11 @@ public class PaymentCommandsListener {
 
     @KafkaHandler
     public void handleCommand(@Payload RefundPaymentCommand command,
-                              @Header("messageId") String messageId) {
+                              @Header("message_id") String messageId) {
         try {
             log.warn("The RefundPaymentCommand command from the payment-commands topic has been received");
 
-            handler.handleRefundPaymentCommand(command, messageId);
+            handler.handleRefundPaymentCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
         } catch (PaymentFailedException e) {
