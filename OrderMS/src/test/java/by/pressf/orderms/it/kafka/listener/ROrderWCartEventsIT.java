@@ -8,7 +8,7 @@ import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -154,7 +154,7 @@ public class ROrderWCartEventsIT extends BaseIT {
                 1
         );
 
-        doThrow(new OptimisticLockingFailureException("!!!database error!!!"))
+        doThrow(new DataAccessResourceFailureException("!!!database error!!!"))
                 .when(orderRepository)
                 .save(argThat(o -> event.userId().equals(o.getUserId())));
 

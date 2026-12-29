@@ -15,7 +15,7 @@ import by.pressf.orderms.dao.entity.status.OrderStatus;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -270,7 +270,7 @@ public class RollbackSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         OrderRejectedEvent event = new OrderRejectedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
+        doThrow(new DataAccessResourceFailureException("Database rollback log failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -311,7 +311,7 @@ public class RollbackSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         ProductReservationCanceledEvent event = new ProductReservationCanceledEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
+        doThrow(new DataAccessResourceFailureException("Database rollback log failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -353,7 +353,7 @@ public class RollbackSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         PaymentRefundedEvent event = new PaymentRefundedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
+        doThrow(new DataAccessResourceFailureException("Database rollback log failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -394,7 +394,7 @@ public class RollbackSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         UserBalanceDebitCanceledEvent event = new UserBalanceDebitCanceledEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database rollback log failed"))
+        doThrow(new DataAccessResourceFailureException("Database rollback log failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 

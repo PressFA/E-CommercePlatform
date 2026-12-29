@@ -15,7 +15,7 @@ import by.pressf.orderms.dao.entity.status.OrderStatus;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -275,7 +275,7 @@ public class CompensationSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         ProductReservationFailedEvent event = new ProductReservationFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database crash on history log"))
+        doThrow(new DataAccessResourceFailureException("Database crash on history log"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -317,7 +317,7 @@ public class CompensationSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         PaymentChargeFailedEvent event = new PaymentChargeFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database crash on history log"))
+        doThrow(new DataAccessResourceFailureException("Database crash on history log"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -358,7 +358,7 @@ public class CompensationSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         UserBalanceDebitFailedEvent event = new UserBalanceDebitFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database crash on history log"))
+        doThrow(new DataAccessResourceFailureException("Database crash on history log"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -402,7 +402,7 @@ public class CompensationSagaListenerIT extends BaseIT {
                 orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN
         );
 
-        doThrow(new OptimisticLockingFailureException("Database crash on history log"))
+        doThrow(new DataAccessResourceFailureException("Database crash on history log"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 

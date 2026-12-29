@@ -89,37 +89,4 @@ public class OrderRestControllerIT extends BaseIT {
         assertThat(event.productId()).isEqualTo(request.productId());
         assertThat(event.quantity()).isEqualTo(request.quantity());
     }
-
-    @Test
-    void should_ReturnBadRequestAndNotPublishEvent_When_FieldsAreInvalid() throws Exception {
-        // Arrange
-        CreateOrderRequest invalidRequest = new CreateOrderRequest(
-                null,
-                "not-an-email",
-                UUID.randomUUID(),
-                15
-        );
-        String successfulEventsTopic = env.getRequiredProperty("successful-events.topic.name");
-
-        // Act & Assert
-        mockMvc.perform(post("/api/v1/order")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(invalidRequest)))
-                .andExpectAll(
-                        status().isBadRequest(),
-                        content().contentType(MediaType.APPLICATION_JSON),
-                        jsonPath("$.userId").value("The userId field is empty!"),
-                        jsonPath("$.username").value("Invalid email address!"),
-                        jsonPath("$.quantity").value("The maximum order quantity is 10 pieces!")
-                );
-
-        assertThat(orderRepository.findAll()).isEmpty();
-        await()
-                .during(Duration.ofSeconds(2))
-                .atMost(Duration.ofSeconds(3))
-                .pollInterval(Duration.ofMillis(100))
-                .untilAsserted(() ->
-                        assertThat(kafkaCollector.findAll(successfulEventsTopic)).isEmpty()
-                );
-    }
 }

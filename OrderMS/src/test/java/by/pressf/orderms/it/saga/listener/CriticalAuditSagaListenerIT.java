@@ -15,7 +15,7 @@ import by.pressf.orderms.dao.entity.status.OrderStatus;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -266,7 +266,7 @@ public class CriticalAuditSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         OrderRejectionFailedEvent event = new OrderRejectionFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("DB error during audit"))
+        doThrow(new DataAccessResourceFailureException("DB error during audit"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -308,7 +308,7 @@ public class CriticalAuditSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         ProductReservationCancelFailedEvent event = new ProductReservationCancelFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("DB error during audit"))
+        doThrow(new DataAccessResourceFailureException("DB error during audit"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -350,7 +350,7 @@ public class CriticalAuditSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         PaymentRefundFailedEvent event = new PaymentRefundFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("DB error during audit"))
+        doThrow(new DataAccessResourceFailureException("DB error during audit"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -391,7 +391,7 @@ public class CriticalAuditSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         UserBalanceDebitCancelFailedEvent event = new UserBalanceDebitCancelFailedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("DB error during audit"))
+        doThrow(new DataAccessResourceFailureException("DB error during audit"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 

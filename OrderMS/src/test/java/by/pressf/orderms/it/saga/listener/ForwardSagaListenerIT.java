@@ -17,7 +17,7 @@ import by.pressf.orderms.dao.entity.status.OrderStatus;
 import by.pressf.orderms.it.config.BaseIT;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.*;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -335,7 +335,7 @@ public class ForwardSagaListenerIT extends BaseIT {
                 orderId, UUID.randomUUID(), "user@test.com", UUID.randomUUID(), 2
         );
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
+        doThrow(new DataAccessResourceFailureException ("Database write failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -376,7 +376,7 @@ public class ForwardSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         ProductReservedEvent event = new ProductReservedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
+        doThrow(new DataAccessResourceFailureException ("Database write failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -417,7 +417,7 @@ public class ForwardSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         PaymentChargedEvent event = new PaymentChargedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
+        doThrow(new DataAccessResourceFailureException ("Database write failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -458,7 +458,7 @@ public class ForwardSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         UserBalanceDebitedEvent event = new UserBalanceDebitedEvent(orderId, UUID.randomUUID(), "user@test.com", BigDecimal.TEN);
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
+        doThrow(new DataAccessResourceFailureException("Database write failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
@@ -499,7 +499,7 @@ public class ForwardSagaListenerIT extends BaseIT {
         UUID messageId = UUID.randomUUID();
         OrderCompletedEvent event = new OrderCompletedEvent(orderId, "user@test.com");
 
-        doThrow(new OptimisticLockingFailureException("Database write failed"))
+        doThrow(new DataAccessResourceFailureException ("Database write failed"))
                 .when(orderHistoryRepository)
                 .save(argThat(h -> orderId.equals(h.getOrderId())));
 
