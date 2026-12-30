@@ -3,11 +3,11 @@ package by.pressf.userms.config;
 import by.pressf.core.exceptions.EventException;
 import by.pressf.core.exceptions.NotRetryableException;
 import by.pressf.core.exceptions.RetryableException;
+import by.pressf.userms.service.OutboxService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -68,39 +68,32 @@ public class KafkaConsumerConfig {
     }
 
     @Bean
-    DeadLetterPublishingRecoverer recoverer(KafkaTemplate<String, Object> kafkaTemplateDlt) {
+    DeadLetterPublishingRecoverer recoverer(KafkaTemplate<String, Object> kafkaTemplateDlt,
+                                            OutboxService outboxService) {
         return new DeadLetterPublishingRecoverer(kafkaTemplateDlt,
                 (consumerRecord, ex) -> {
                     if (ex.getCause() instanceof EventException e && e.getValue() != null) {
-                        ProducerRecord<String, Object> record =
-                                new ProducerRecord<>(e.getTopicName(), e.getKey(), e.getValue());
-                        record.headers().add("message_id", e.getMessageId().getBytes());
+                        outboxService.saveEventException(e);
 
-                        try {
-                            kafkaTemplateDlt.send(record).get();
-                            log.info("Message {} successfully delivered to {} topic",
-                                    e.getValue().getClass().getSimpleName(),
-                                    e.getTopicName());
-                        } catch (Exception sendEx) {
-                            log.error("{}.class: {}", sendEx.getClass().getSimpleName(), sendEx.getMessage());
-                            log.error("The message {} was not delivered to {} topic",
-                                    e.getValue().getClass().getSimpleName(),
-                                    e.getTopicName());
-                        }
+                        return null;
                     }
 
-                    log.info("The message {} has been sent to {} topic",
-                            consumerRecord.value().getClass().getSimpleName(),
-                            env.getRequiredProperty("user.dlt.name"));
+                    if (consumerRecord.value() != null) {
+                        log.warn("The message {} has been sent to {} topic",
+                                consumerRecord.value().getClass().getSimpleName(),
+                                env.getRequiredProperty("user.dlt.name"));
+                    } else {
+                        log.warn("Failed to deserialize message; sending to {} topic",
+                                env.getRequiredProperty("user.dlt.name"));
+                    }
+
                     return new TopicPartition(
-                            env.getRequiredProperty("user.dlt.name"),
-                            consumerRecord.partition()
-                    );
+                            env.getRequiredProperty("user.dlt.name"), -1);
                 }
         );
     }
 
-    @Bean // Бин-настройщик
+    @Bean
     ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
             ConsumerFactory<String, Object> consumerFactory,
             DeadLetterPublishingRecoverer recoverer

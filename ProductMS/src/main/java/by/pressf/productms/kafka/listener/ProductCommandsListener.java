@@ -15,8 +15,7 @@ import by.pressf.productms.kafka.handler.ProductCommandsHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.*;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -42,19 +41,19 @@ public class ProductCommandsListener {
             handler.handleReserveProductCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OptimisticLockingFailureException e) {
+        } catch (TransientDataAccessException | RecoverableDataAccessException e) {
             log.error(e.getMessage());
 
             ProductReservationFailedEvent failedEvent = createFailedEvent(command);
 
-            throw new RetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new RetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (ProductNotFoundException | ProductInsufficientException | DataAccessException e) {
+        } catch (ProductNotFoundException | ProductInsufficientException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             ProductReservationFailedEvent failedEvent = createFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }
@@ -68,19 +67,19 @@ public class ProductCommandsListener {
             handler.handleCancelProductReservationCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OptimisticLockingFailureException e) {
+        } catch (TransientDataAccessException | RecoverableDataAccessException e) {
             log.error(e.getMessage());
 
             ProductReservationCancelFailedEvent failedEvent = createCancelFailedEvent(command);
 
-            throw new RetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new RetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (ProductHistoryNotFoundException | ProductNotFoundByOrderIdException | DataAccessException e) {
+        } catch (ProductHistoryNotFoundException | ProductNotFoundByOrderIdException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             ProductReservationCancelFailedEvent failedEvent = createCancelFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }

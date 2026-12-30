@@ -12,6 +12,7 @@ import by.pressf.core.dto.orchestration.commands.user.DebitUserBalanceCommand;
 import by.pressf.core.dto.orchestration.events.order.OrderCompletedEvent;
 import by.pressf.core.dto.orchestration.events.order.OrderCreatedEvent;
 import by.pressf.core.dto.orchestration.events.order.OrderRejectedEvent;
+import by.pressf.core.exceptions.EventException;
 import by.pressf.orderms.dao.entity.OutboxEntity;
 import by.pressf.orderms.dao.repository.OutboxRepository;
 import com.github.f4b6a3.uuid.UuidCreator;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.UUID;
@@ -33,15 +35,15 @@ public class OutboxService {
     private final OutboxRepository outboxRepository;
 
     public void saveOrderCreatedEvent(UUID messageKey, OrderCreatedEvent messageValue) {
-        saveKafkaMessage(env.getRequiredProperty("successful-events.topic.name"), messageKey, messageValue);
+        saveKafkaMessage(env.getRequiredProperty("order-saga-replies.topic.name"), messageKey, messageValue);
     }
 
     public void saveOrderCompletedEvent(UUID messageKey, OrderCompletedEvent messageValue) {
-        saveKafkaMessage(env.getRequiredProperty("successful-events.topic.name"), messageKey, messageValue);
+        saveKafkaMessage(env.getRequiredProperty("order-saga-replies.topic.name"), messageKey, messageValue);
     }
 
     public void saveOrderRejectedEvent(UUID messageKey, OrderRejectedEvent messageValue) {
-        saveKafkaMessage(env.getRequiredProperty("compensating-events.topic.name"), messageKey, messageValue);
+        saveKafkaMessage(env.getRequiredProperty("order-saga-replies.topic.name"), messageKey, messageValue);
     }
 
     // ForwardSagaHandler
@@ -87,6 +89,11 @@ public class OutboxService {
     // CompensationSagaHandler & CriticalAuditSagaHandler & RollbackSagaHandler
     public void saveCancelProductReservationCommand(UUID messageKey, CancelProductReservationCommand messageValue) {
         saveKafkaMessage(env.getRequiredProperty("product.commands.topic.name"), messageKey, messageValue);
+    }
+
+    @Transactional
+    public void saveEventException(EventException e) {
+        saveKafkaMessage(e.getTopicName(), e.getKey(), e.getValue());
     }
 
     private void saveKafkaMessage(String topic, UUID messageKey, Object messageValue) {

@@ -13,8 +13,7 @@ import by.pressf.userms.kafka.handler.UserCommandsHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
-import org.springframework.dao.DataAccessException;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.*;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -40,19 +39,19 @@ public class UserCommandsListener {
             handler.handleDebitUserBalanceCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OptimisticLockingFailureException e) {
+        } catch (TransientDataAccessException | RecoverableDataAccessException e) {
             log.error(e.getMessage());
 
             UserBalanceDebitFailedEvent failedEvent = createDebitFailedEvent(command);
 
-            throw new RetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new RetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (UserNotFoundException | InsufficientBalanceException | DataAccessException e) {
+        } catch (UserNotFoundException | InsufficientBalanceException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             UserBalanceDebitFailedEvent failedEvent = createDebitFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }
@@ -66,19 +65,19 @@ public class UserCommandsListener {
             handler.handleCancelUserBalanceDebitCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OptimisticLockingFailureException e) {
+        } catch (TransientDataAccessException | RecoverableDataAccessException e) {
             log.error(e.getMessage());
 
             UserBalanceDebitCancelFailedEvent failedEvent = createCancelFailedEvent(command);
 
-            throw new RetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new RetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (UserNotFoundException | DataAccessException e) {
+        } catch (UserNotFoundException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             UserBalanceDebitCancelFailedEvent failedEvent = createCancelFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }

@@ -9,7 +9,7 @@ import by.pressf.core.exceptions.NotRetryableException;
 import by.pressf.orderms.saga.handler.CriticalAuditSagaHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -21,7 +21,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@KafkaListener(topics = "${errors-compensating-events.topic.name}", groupId = "order-audit-saga")
+@KafkaListener(topics = "${order-saga-replies.topic.name}", groupId = "order-saga")
 public class CriticalAuditSagaListener { // Здесь критические события, что компенсация в микросервисе не произошла
     private final CriticalAuditSagaHandler handler;
 
@@ -34,7 +34,7 @@ public class CriticalAuditSagaListener { // Здесь критические с
             handler.handleOrderRejectionFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -49,7 +49,7 @@ public class CriticalAuditSagaListener { // Здесь критические с
             handler.handleProductReservationCancelFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -64,7 +64,7 @@ public class CriticalAuditSagaListener { // Здесь критические с
             handler.handlePaymentRefundFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -79,7 +79,7 @@ public class CriticalAuditSagaListener { // Здесь критические с
             handler.handleUserBalanceDebitCancelFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }

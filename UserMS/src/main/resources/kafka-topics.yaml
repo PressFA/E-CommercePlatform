@@ -15,33 +15,9 @@ user:
       insync:
         replicas: 1
 
-successful-events:
+order-saga-replies:
   topic:
-    name: successful-events
-    partitions: 3
-    replicas: 3
-    min:
-      insync:
-        replicas: 2
-errors-successful-events:
-  topic:
-    name: errors-successful-events
-    partitions: 3
-    replicas: 3
-    min:
-      insync:
-        replicas: 2
-compensating-events:
-  topic:
-    name: compensating-events
-    partitions: 3
-    replicas: 3
-    min:
-      insync:
-        replicas: 2
-errors-compensating-events:
-  topic:
-    name: errors-compensating-events
+    name: order-saga-replies
     partitions: 3
     replicas: 3
     min:

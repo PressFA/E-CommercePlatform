@@ -10,7 +10,7 @@ import by.pressf.core.exceptions.NotRetryableException;
 import by.pressf.orderms.saga.handler.ForwardSagaHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -22,7 +22,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@KafkaListener(topics = "${successful-events.topic.name}", groupId = "order-forward-saga")
+@KafkaListener(topics = "${order-saga-replies.topic.name}", groupId = "order-saga")
 public class ForwardSagaListener { // Здесь события, когда всё идёт идеально
     private final ForwardSagaHandler handler;
 
@@ -35,7 +35,7 @@ public class ForwardSagaListener { // Здесь события, когда вс
             handler.handleOrderCreatedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -50,7 +50,7 @@ public class ForwardSagaListener { // Здесь события, когда вс
             handler.handleProductReservedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -65,7 +65,7 @@ public class ForwardSagaListener { // Здесь события, когда вс
             handler.handlePaymentChargedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -80,7 +80,7 @@ public class ForwardSagaListener { // Здесь события, когда вс
             handler.handleUserBalanceDebitedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -95,7 +95,7 @@ public class ForwardSagaListener { // Здесь события, когда вс
             handler.handleOrderCompletedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }

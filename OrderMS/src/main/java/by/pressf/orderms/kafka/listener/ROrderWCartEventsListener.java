@@ -6,7 +6,7 @@ import by.pressf.core.exceptions.NotRetryableException;
 import by.pressf.orderms.kafka.handler.ROrderWCartEventsHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -31,7 +31,7 @@ public class ROrderWCartEventsListener {
             handler.handleCreateOrderShoppingCart(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }

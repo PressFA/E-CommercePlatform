@@ -7,9 +7,8 @@ import java.util.UUID;
 @Getter
 public abstract class EventException extends RuntimeException {
     private String topicName;
-    private String key;
+    private UUID key;
     private Object value;
-    private String messageId;
 
     public EventException(Throwable cause) {
         super(cause);
@@ -18,8 +17,7 @@ public abstract class EventException extends RuntimeException {
     public EventException(Throwable cause, String topicName, UUID key, Object value) {
         super(cause);
         this.topicName = topicName;
-        this.key = key.toString();
+        this.key = key;
         this.value = value;
-        this.messageId = UUID.randomUUID().toString();
     }
 }

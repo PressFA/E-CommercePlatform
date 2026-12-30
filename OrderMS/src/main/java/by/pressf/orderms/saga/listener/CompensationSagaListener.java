@@ -9,7 +9,7 @@ import by.pressf.core.exceptions.NotRetryableException;
 import by.pressf.orderms.saga.handler.CompensationSagaHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -21,7 +21,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@KafkaListener(topics = "${errors-successful-events.topic.name}", groupId = "order-compensation-saga")
+@KafkaListener(topics = "${order-saga-replies.topic.name}", groupId = "order-saga")
 public class CompensationSagaListener { // Здесь события, когда отправляем первые команды на откат
     private final CompensationSagaHandler handler;
 
@@ -34,7 +34,7 @@ public class CompensationSagaListener { // Здесь события, когда
             handler.handleProductReservationFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -49,7 +49,7 @@ public class CompensationSagaListener { // Здесь события, когда
             handler.handlePaymentChargeFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -64,7 +64,7 @@ public class CompensationSagaListener { // Здесь события, когда
             handler.handleUserBalanceDebitFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }
@@ -79,7 +79,7 @@ public class CompensationSagaListener { // Здесь события, когда
             handler.handleOrderCompletionFailedEvent(event, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (DataAccessException e) {
+        } catch (NonTransientDataAccessException e) {
             log.error(e.getMessage());
             throw new NotRetryableException(e);
         }

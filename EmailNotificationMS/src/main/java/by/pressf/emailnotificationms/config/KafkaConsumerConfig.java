@@ -69,13 +69,17 @@ public class KafkaConsumerConfig {
     DeadLetterPublishingRecoverer recoverer(KafkaTemplate<String, Object> kafkaTemplateDlt) {
         return new DeadLetterPublishingRecoverer(kafkaTemplateDlt,
                 (consumerRecord, ex) -> {
-                    log.info("The message {} has been sent to {} topic",
-                            consumerRecord.value().getClass().getSimpleName(),
-                            env.getRequiredProperty("email-notification.dlt.name"));
+                    if (consumerRecord.value() != null) {
+                        log.warn("The message {} has been sent to {} topic",
+                                consumerRecord.value().getClass().getSimpleName(),
+                                env.getRequiredProperty("email-notification.dlt.name"));
+                    } else {
+                        log.warn("Failed to deserialize message; sending to {} topic",
+                                env.getRequiredProperty("email-notification.dlt.name"));
+                    }
+
                     return new TopicPartition(
-                            env.getRequiredProperty("email-notification.dlt.name"),
-                            consumerRecord.partition()
-                    );
+                            env.getRequiredProperty("email-notification.dlt.name"), -1);
                 }
         );
     }

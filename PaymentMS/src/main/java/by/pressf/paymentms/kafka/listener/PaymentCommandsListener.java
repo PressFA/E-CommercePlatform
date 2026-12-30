@@ -13,7 +13,7 @@ import by.pressf.paymentms.kafka.handler.PaymentCommandsHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -44,14 +44,14 @@ public class PaymentCommandsListener {
 
             PaymentChargeFailedEvent failedEvent = createChargeFailedEvent(command);
 
-            throw handleStripeException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw handleStripeException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (PaymentNotFoundByOrderIdException | DataAccessException e) {
+        } catch (PaymentNotFoundByOrderIdException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             PaymentChargeFailedEvent failedEvent = createChargeFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }
@@ -70,14 +70,14 @@ public class PaymentCommandsListener {
 
             PaymentRefundFailedEvent failedEvent = createRefundFailedEvent(command);
 
-            throw handleStripeException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw handleStripeException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
-        } catch (PaymentNotFoundByOrderIdException | DataAccessException e) {
+        } catch (PaymentNotFoundByOrderIdException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             PaymentRefundFailedEvent failedEvent = createRefundFailedEvent(command);
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }

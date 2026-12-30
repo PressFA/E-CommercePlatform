@@ -11,7 +11,7 @@ import by.pressf.orderms.kafka.handler.OrderCommandsHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.NonTransientDataAccessException;
 import org.springframework.kafka.annotation.KafkaHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
@@ -37,7 +37,7 @@ public class OrderCommandsListener {
             handler.handleConfirmOrderCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OrderNotFoundException | DataAccessException e) {
+        } catch (OrderNotFoundException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             OrderCompletionFailedEvent failedEvent = new OrderCompletionFailedEvent(
@@ -47,7 +47,7 @@ public class OrderCommandsListener {
                     command.amount()
             );
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-successful-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }
@@ -61,12 +61,12 @@ public class OrderCommandsListener {
             handler.handleRejectOrderCommand(command, UUID.fromString(messageId));
         } catch (DuplicateMessageException e) {
             log.warn(e.getMessage());
-        } catch (OrderNotFoundException | DataAccessException e) {
+        } catch (OrderNotFoundException | NonTransientDataAccessException e) {
             log.error(e.getMessage());
 
             OrderRejectionFailedEvent failedEvent = new OrderRejectionFailedEvent(command.orderId(), command.username());
 
-            throw new NotRetryableException(e, env.getRequiredProperty("errors-compensating-events.topic.name"),
+            throw new NotRetryableException(e, env.getRequiredProperty("order-saga-replies.topic.name"),
                     command.orderId(), failedEvent);
         }
     }

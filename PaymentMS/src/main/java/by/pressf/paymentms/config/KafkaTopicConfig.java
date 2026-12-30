@@ -35,42 +35,12 @@ public class KafkaTopicConfig {
     }
 
     @Bean
-    NewTopic createSuccessfulEventsTopic() {
-        return TopicBuilder.name(env.getRequiredProperty("successful-events.topic.name"))
-                .partitions(Integer.parseInt(env.getRequiredProperty("successful-events.topic.partitions")))
-                .replicas(Integer.parseInt(env.getRequiredProperty("successful-events.topic.replicas")))
+    NewTopic createOrderSagaRepliesTopic() {
+        return TopicBuilder.name(env.getRequiredProperty("order-saga-replies.topic.name"))
+                .partitions(Integer.parseInt(env.getRequiredProperty("order-saga-replies.topic.partitions")))
+                .replicas(Integer.parseInt(env.getRequiredProperty("order-saga-replies.topic.replicas")))
                 .configs(Map.of("min.insync.replicas",
-                        env.getRequiredProperty("successful-events.topic.min.insync.replicas")))
-                .build();
-    }
-
-    @Bean
-    NewTopic createErrorsSuccessfulEventsTopic() {
-        return TopicBuilder.name(env.getRequiredProperty("errors-successful-events.topic.name"))
-                .partitions(Integer.parseInt(env.getRequiredProperty("errors-successful-events.topic.partitions")))
-                .replicas(Integer.parseInt(env.getRequiredProperty("errors-successful-events.topic.replicas")))
-                .configs(Map.of("min.insync.replicas",
-                        env.getRequiredProperty("errors-successful-events.topic.min.insync.replicas")))
-                .build();
-    }
-
-    @Bean
-    NewTopic createCompensatingEventsTopic() {
-        return TopicBuilder.name(env.getRequiredProperty("compensating-events.topic.name"))
-                .partitions(Integer.parseInt(env.getRequiredProperty("compensating-events.topic.partitions")))
-                .replicas(Integer.parseInt(env.getRequiredProperty("compensating-events.topic.replicas")))
-                .configs(Map.of("min.insync.replicas",
-                        env.getRequiredProperty("compensating-events.topic.min.insync.replicas")))
-                .build();
-    }
-
-    @Bean
-    NewTopic createErrorsCompensatingEventsTopic() {
-        return TopicBuilder.name(env.getRequiredProperty("errors-compensating-events.topic.name"))
-                .partitions(Integer.parseInt(env.getRequiredProperty("errors-compensating-events.topic.partitions")))
-                .replicas(Integer.parseInt(env.getRequiredProperty("errors-compensating-events.topic.replicas")))
-                .configs(Map.of("min.insync.replicas",
-                        env.getRequiredProperty("errors-compensating-events.topic.min.insync.replicas")))
+                        env.getRequiredProperty("order-saga-replies.topic.min.insync.replicas")))
                 .build();
     }
 
